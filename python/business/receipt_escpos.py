@@ -1,0 +1,364 @@
+"""ESC/POS bytes of a receipt, mirroring Java `Quittung.printQuittungWithEscPos`.
+
+The client forwards the bytes to the receipt printer through its local print
+agent; the server only prepares the document, so the layout lives here.
+"""
+from __future__ import annotations
+
+from datetime import datetime
+from decimal import Decimal, ROUND_HALF_UP
+
+from sqlalchemy import or_
+from sqlmodel import Session, select
+
+from .. import config
+from ..models import (
+    AbrechnungTagTse,
+    Anzahlung,
+    AnzahlungDetails,
+    Gutschein,
+    TSETransaction,
+    Verkauf,
+)
+from .sale_workflow import SPECIAL_ARTIKEL
+
+ESC = b"\x1b"
+GS = b"\x1d"
+ROW_LENGTH = 31
+INDENT = " " * 9
+BEZ_LAENGE = 23
+
+# Java `Quittung.printEscPosItems` prints these position types compactly on one line.
+COMPACT_TYPES = {"gutschein", "rabattrechnung", "anzahlung", "anzahlungsaufloesung"}
+
+
+def _dec(value) -> Decimal:
+    return Decimal(str(value if value is not None else 0))
+
+
+def _price(value) -> str:
+    """`priceFormatter`: 2 decimals, HALF_UP, German decimal mark."""
+    amount = _dec(value).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    if amount == 0:
+        amount = abs(amount)  # no "-0,00"
+    return f"{amount:.2f}".replace(".", ",")
+
+
+def _vat(rate) -> str:
+    """`vatFormatter`: 0.07 -> "7%"."""
+    return f"{(_dec(rate) * 100).normalize():f}%".replace(".", ",")
+
+
+def _unify(value) -> str:
+    """`unifyDecimal`: strip trailing zeros and use the German decimal mark."""
+    return f"{_dec(value).normalize():f}".replace(".", ",")
+
+
+def _fit(text, width: int) -> str:
+    return ("" if text is None else str(text))[:width]
+
+
+def _left(text, width: int = ROW_LENGTH) -> str:
+    return _fit(text, width).ljust(width)
+
+
+def _right(text, width: int = ROW_LENGTH) -> str:
+    return _fit(text, width).rjust(width)
+
+
+def _center(text, width: int = ROW_LENGTH) -> str:
+    text = _fit(text, width)
+    spaces = width - len(text)
+    return " " * (spaces // 2) + text + " " * (spaces - spaces // 2)
+
+
+def _columns(widths, alignments, values, width: int = ROW_LENGTH) -> str:
+    cells = []
+    for size, align, value in zip(widths, alignments, values):
+        cells.append(_right(value, size) if align == "r" else _left(value, size))
+    return _left(" ".join(cells), width)
+
+
+def _space_between(left, right, width: int = ROW_LENGTH) -> str:
+    left, right = str(left), str(right)
+    if len(left) + len(right) > width:
+        return left + right[: width - len(left)]
+    return left + " " * (width - len(left) - len(right)) + right
+
+
+def _line(text, *, bold: bool = False, font_a: bool = False) -> bytes:
+    data = bytearray()
+    if font_a:
+        data += ESC + b"M\x00"
+    if bold:
+        data += ESC + b"E\x01"
+    data += (text + "\n").encode("cp858", "replace")
+    if bold:
+        data += ESC + b"E\x00"
+    if font_a:
+        data += ESC + b"M\x01"
+    return bytes(data)
+
+
+def _format_menge(menge, einheit) -> str:
+    """`formatMengeForOutput`: 0.1 kg -> "100 g"."""
+    try:
+        value = _dec(menge)
+    except (ArithmeticError, ValueError):
+        return ""
+    if value <= 0:
+        return ""
+    if einheit in ("kg", "l") and value < 1:
+        value *= 1000
+        einheit = "g" if einheit == "kg" else "ml"
+    return f"{_unify(value)} {einheit or ''}".strip()
+
+
+def _save_space_in_menge(menge: str) -> str:
+    return menge.replace(" ", "").replace("St.", "St")
+
+
+def _datetime(value) -> str:
+    return value.strftime("%d.%m.%Y, %H:%M:%S Uhr") if value else ""
+
+
+def _tse_datetime(value: str | None) -> str:
+    """DSFinV-K timestamp -> the shorter ISO form printed on the receipt."""
+    if not value:
+        return "???"
+    try:
+        parsed = datetime.fromisoformat(value)
+    except ValueError:
+        return value
+    return parsed.strftime("%Y-%m-%dT%H:%M:%S.") + f"{parsed.microsecond // 1000:03d}"
+
+
+def _shop_lines() -> tuple[str, str, str, str]:
+    """Java `BaseClass` NAME_FOR_RECEIPT/STRASSE/PLZ/ORT/PHONE/URL."""
+    street = config.env("DSFINVK_STRASSE", "") or ""
+    plz = config.env("DSFINVK_PLZ", "") or ""
+    ort = config.env("DSFINVK_ORT", "") or ""
+    address = ", ".join(part for part in (street, f"{plz} {ort}".strip()) if part)
+    name = config.env("RECEIPT_NAME") or config.env("DSFINVK_NAME", "") or ""
+    return name, address, config.env("RECEIPT_PHONE", "") or "", config.env("RECEIPT_URL", "") or ""
+
+
+def _voucher_names(session: Session, details) -> dict[int, tuple[str, int]]:
+    vd_ids = [d.vd_id for d in details if d.vd_id is not None]
+    if not vd_ids:
+        return {}
+    rows = session.exec(
+        select(Gutschein).where(or_(
+            Gutschein.gutschein_in_vd_id.in_(vd_ids),
+            Gutschein.einloesung_in_vd_id.in_(vd_ids),
+        ))
+    ).all()
+    names = {}
+    for row in rows:
+        if row.gutschein_in_vd_id in vd_ids:
+            names[row.gutschein_in_vd_id] = ("gutschein", row.gutschein_nr)
+        if row.einloesung_in_vd_id in vd_ids:
+            names[row.einloesung_in_vd_id] = ("gutscheineinloesung", row.gutschein_nr)
+    return names
+
+
+def _anzahlung_name(session: Session, rechnungs_nr: int) -> str:
+    row = session.exec(
+        select(Anzahlung).where(Anzahlung.aufloesung_in_rech_nr == rechnungs_nr)
+    ).first()
+    if row is None:
+        return "Anzahlungsauflösung"
+    original = session.exec(
+        select(Anzahlung).where(
+            Anzahlung.anzahlung_in_rech_nr == row.anzahlung_in_rech_nr,
+            Anzahlung.aufloesung_in_rech_nr.is_(None),
+        )
+    ).first()
+    if original is None:
+        return "Anzahlungsauflösung"
+    return (
+        f"Anzahlung vom {original.datum.strftime('%d.%m.%Y, %H:%M Uhr')}, "
+        f"Rech.-Nr. {original.anzahlung_in_rech_nr}"
+    )
+
+
+def _position_type(session: Session, detail, vouchers) -> tuple[str, str]:
+    """Return `(type, name)` like Java `Rechnungen.getDetailData`."""
+    artikel = detail.artikel
+    nr = artikel.artikel_nr if artikel is not None else None
+    artikel_name = artikel.artikel_name if artikel is not None else ""
+    kurzname = (artikel.kurzname or "") if artikel is not None else ""
+    voucher = vouchers.get(detail.vd_id)
+    if voucher is not None:
+        kind, number = voucher
+        if kind == "gutschein":
+            return kind, f"Gutschein Nr. {number}"
+        return kind, f"Einlösung Gutschein Nr. {number}"
+    if nr == SPECIAL_ARTIKEL["rechnung_rabatt"]:
+        return "rabattrechnung", artikel_name
+    if nr == SPECIAL_ARTIKEL["anzahlung"]:
+        return "anzahlung", artikel_name
+    if nr == SPECIAL_ARTIKEL["anzahlungsaufloesung"]:
+        return "anzahlungsaufloesung", _anzahlung_name(session, detail.rechnungs_nr)
+    if nr == SPECIAL_ARTIKEL["gutschein_einloesung"]:
+        return "gutscheineinloesung", artikel_name
+    if nr in (SPECIAL_ARTIKEL["rabatt"], SPECIAL_ARTIKEL["preisanpassung"]):
+        return "rabatt", "      " + artikel_name
+    if detail.rabattaktion is not None:
+        return "rabatt", "      " + (detail.rabattaktion.aktionsname or artikel_name)
+    if artikel is not None and artikel.pfand is not None:
+        if (detail.stueckzahl or 0) > 0:
+            return "pfand", "      " + artikel_name
+        return "leergut", artikel_name
+    return "artikel", kurzname or artikel_name
+
+
+def _positions(session: Session, verkauf: Verkauf, vat_index: dict[float, int]) -> bytes:
+    details = sorted(verkauf.verkauf_details or [], key=lambda d: d.vd_id or 0)
+    vouchers = _voucher_names(session, details)
+    anzahlung_prices = {
+        row.vd_id: row.ges_preis
+        for row in session.exec(
+            select(AnzahlungDetails).where(AnzahlungDetails.rechnungs_nr == verkauf.rechnungs_nr)
+        ).all()
+    }
+
+    data = bytearray()
+    for detail in details:
+        kind, name = _position_type(session, detail, vouchers)
+        artikel = detail.artikel
+        menge = "" if kind == "rabattrechnung" else _format_menge(
+            artikel.menge if artikel is not None else None,
+            artikel.einheit if artikel is not None else None,
+        )
+        stueckzahl = detail.stueckzahl or 0
+        total = anzahlung_prices.get(detail.vd_id, detail.ges_preis)
+        einzelpreis = _dec(total) / stueckzahl if stueckzahl else _dec(total)
+        index = vat_index.get(round(float(detail.mwst_satz or 0), 5), 0)
+
+        if kind in COMPACT_TYPES:
+            data += _line(INDENT + _columns(
+                [21, 7, 1], ["l", "r", "r"],
+                [name.strip(), _price(total), str(index)],
+            ))
+        else:
+            data += _line(INDENT + _left(name.strip(), BEZ_LAENGE))
+            data += _line(INDENT + _columns(
+                [7, 6, 6, 7, 1], ["r"] * 5,
+                [
+                    _save_space_in_menge(menge),
+                    f"{stueckzahl} x",
+                    _price(einzelpreis),
+                    "" if detail.vd_id in anzahlung_prices else _price(total),
+                    str(index),
+                ],
+            ))
+    return bytes(data)
+
+
+def _totals(session: Session, verkauf: Verkauf) -> bytes:
+    details = verkauf.verkauf_details or []
+    total = sum((_dec(d.ges_preis) for d in details), Decimal("0"))
+    rows = sorted(verkauf.verkauf_mwst or [], key=lambda m: m.mwst_satz)
+    data = bytearray()
+    data += _line(INDENT + "-" * ROW_LENGTH)
+    data += _line(INDENT + _columns(
+        [5, 7, 7, 7, 1], ["l", "r", "r", "r", "r"],
+        ["MwSt.", "Netto", "Steuer", "Umsatz", "M"],
+    ))
+    for index, row in enumerate(rows, start=1):
+        data += _line(INDENT + _columns(
+            [5, 7, 7, 7, 1], ["l", "r", "r", "r", "r"],
+            [
+                _vat(row.mwst_satz),
+                _price(row.mwst_netto),
+                _price(row.mwst_betrag),
+                _price(_dec(row.mwst_netto) + _dec(row.mwst_betrag)),
+                str(index),
+            ],
+        ))
+    data += b"\n"
+
+    def payment(label: str, amount) -> bytes:
+        return _line(INDENT + " " + _columns(
+            [10, 12], ["l", "r"], [label, f"{_price(amount)} €"], BEZ_LAENGE,
+        ), bold=True, font_a=True)
+
+    if verkauf.ec_zahlung:
+        data += payment("EC", total)
+    else:
+        data += payment("BAR", total)
+        if verkauf.kunde_gibt is not None:
+            data += payment("Kunde gibt", verkauf.kunde_gibt)
+            data += payment("Rückgeld", _dec(verkauf.kunde_gibt) - total)
+    data += b"\n"
+
+    if verkauf.storno_von is not None:
+        data += _line(INDENT + "!!! STORNO VON !!!")
+        data += _line(INDENT + f"!!! RECHN.-NR. {verkauf.storno_von} !!!")
+        data += b"\n"
+    return bytes(data)
+
+
+def _tse_block(session: Session, verkauf: Verkauf) -> bytes:
+    tx = session.exec(
+        select(TSETransaction)
+        .where(TSETransaction.rechnungs_nr == verkauf.rechnungs_nr)
+        .order_by(TSETransaction.transaction_id.desc())
+    ).first()
+    data = bytearray()
+    data += _line(INDENT + ("--- TSE ausgefallen!!! ---" if tx and tx.tse_error else "--- TSE ---"))
+    if tx is None:
+        data += _line(INDENT + "TSE-Daten nicht verfügbar")
+        return bytes(data)
+
+    data += _line(INDENT + _space_between("Start:", _tse_datetime(tx.transaction_start)))
+    data += _line(INDENT + _space_between("Ende:", _tse_datetime(tx.transaction_end)))
+    if tx.tse_error:
+        return bytes(data)
+
+    if tx.transaction_number is not None:
+        data += _line(INDENT + _space_between("Transaktionsnr.:", str(tx.transaction_number)))
+    z_kasse_id = config.env("DSFINVK_Z_KASSE_ID")
+    if z_kasse_id:
+        data += _line(INDENT + "Kassen-Seriennr. (clientID):")
+        data += _line(INDENT + _right(z_kasse_id))
+
+    status = session.exec(
+        select(AbrechnungTagTse).order_by(AbrechnungTagTse.id.desc())
+    ).first()
+    serial = config.env("TSE_SERIAL") or (status.tse_serial if status is not None else None)
+    if serial:
+        data += _line(INDENT + _space_between("TSE-Seriennr.:", serial[:16]))
+        for start in range(16, len(serial), 24):
+            data += _line(INDENT + _right(serial[start:start + 24]))
+    else:
+        data += _line(INDENT + _space_between("TSE-Seriennr.:", "nicht verfügbar"))
+    return bytes(data)
+
+
+def render_receipt(session: Session, verkauf: Verkauf) -> bytes:
+    """Complete ESC/POS job for one stored receipt."""
+    name, address, phone, url = _shop_lines()
+    vat_rows = sorted(verkauf.verkauf_mwst or [], key=lambda m: m.mwst_satz)
+    vat_index = {round(float(row.mwst_satz), 5): i for i, row in enumerate(vat_rows, start=1)}
+
+    data = bytearray(ESC + b"@" + ESC + b"t\x13" + ESC + b"M\x01")  # init, CP858, font B
+    data += _line(INDENT + _center(name), bold=True)
+    data += _line(INDENT + _center(address))
+    data += _line(INDENT + _center(phone))
+    data += _line(INDENT + _center(url))
+    data += _line(INDENT + "-" * ROW_LENGTH)
+    data += _line(INDENT + _center(_datetime(verkauf.verkaufsdatum)))
+    data += _line(INDENT + _space_between("Rechnungsnummer:", verkauf.rechnungs_nr))
+    data += _line(INDENT + "-" * ROW_LENGTH)
+    data += _line(INDENT + "Bezeichnung")
+    data += _line(INDENT + _columns(
+        [7, 6, 6, 7, 1], ["r"] * 5, ["Menge", "Stk", "Einzel", "Ges. €", "M"],
+    ))
+    data += _line(INDENT + "-" * ROW_LENGTH)
+    data += _positions(session, verkauf, vat_index)
+    data += _totals(session, verkauf)
+    data += _tse_block(session, verkauf)
+    data += b"\n" * 6 + GS + b"V\x00"  # feed 6 lines, full cut
+    return bytes(data)

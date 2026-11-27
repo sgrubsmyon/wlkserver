@@ -8,7 +8,7 @@ with `storno_von` set.
 from datetime import datetime
 from typing import Annotated, List, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from sqlmodel import func, select
 
 from ..models import (
@@ -25,6 +25,7 @@ from ..schemas.serializers import verkauf_public
 from ..session import SessionDep
 from ..dependencies import require_user
 from ..models import User
+from ..business.receipt_escpos import render_receipt
 from ..business.sale_workflow import create_sale
 from ..business.storno_logic import storno_sale
 from ..utils.pagination import paginate
@@ -144,6 +145,15 @@ def read_single_verkauf(
         for detail in details:
             detail.gutschein_nr = by_vd.get(detail.vd_id)
     return result
+
+
+@router.get("/{rechnungs_nr}/escpos")
+def read_verkauf_escpos(rechnungs_nr: int, session: SessionDep) -> Response:
+    """ESC/POS byte stream of the receipt, for the client's local print agent."""
+    v = session.get(Verkauf, rechnungs_nr)
+    if not v:
+        raise HTTPException(status_code=404, detail="Verkauf not found")
+    return Response(content=render_receipt(session, v), media_type="application/octet-stream")
 
 
 @router.post("/", response_model=VerkaufPublic)
