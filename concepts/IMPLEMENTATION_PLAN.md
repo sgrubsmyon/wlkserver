@@ -125,6 +125,7 @@ All functional audit gaps and the edge-case validation pass are done; the only r
 - GET /kassenstand/{id} - Get single entry
 - POST /kassenstand - Create new cash register entry
 - GET /kassenstand/aktuell - Get current cash register balance
+- List entries include `user_id` and the resolved `username` (used by the client's Kassenstand page)
 
 **Business logic from Java:**
 - Cash register balance tracking in `../git/src/org/weltladen_bonn/pos/kasse/Kasse.java`

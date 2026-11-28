@@ -255,6 +255,8 @@ class KassenstandPublic(SQLModel):
     entnahme: bool
     rechnungs_nr: int | None
     kommentar: str | None
+    user_id: int | None = None
+    username: str | None = None
 
 
 class KassenstandCreate(SQLModel):

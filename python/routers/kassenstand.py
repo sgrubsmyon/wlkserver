@@ -14,6 +14,7 @@ from sqlmodel import select
 
 from ..models import (
     Kassenstand,
+    User,
     Verkauf,
 )
 from ..schemas import (
@@ -57,7 +58,13 @@ def read_kassenstaende(
     if bis is not None:
         selection = selection.where(Kassenstand.buchungsdatum <= bis)
     kassenstaende = paginate(session, selection, offset, limit, Kassenstand.buchungsdatum.desc())
-    return [KassenstandPublic.model_validate(k) for k in kassenstaende]
+    result = []
+    for k in kassenstaende:
+        entry = KassenstandPublic.model_validate(k)
+        user = session.get(User, k.user_id) if k.user_id is not None else None
+        entry.username = user.username if user is not None else None
+        result.append(entry)
+    return result
 
 
 @router.get("/aktuell")

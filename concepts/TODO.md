@@ -112,6 +112,7 @@
 - [x] POST /kassenstand
 - [x] GET /kassenstand/aktuell
 (no /kassenstand/letzte endpoint needed; /kassenstand/aktuell covers it)
+- [x] GET /kassenstand returns `user_id` and the resolved `username` (used by the client's Kassenstand page)
 - [x] `update_kassenstand_for_sale` wired into sale creation + storno (cash only) - Phase 6 (step 1)
 - [x] Advanced business logic (balance validation) - `validate_balance_change` rejects Entnahmen that increase the balance or exceed it; wired into POST /kassenstand
 - [x] Non-negative validation on `neuer_kassenstand` enforced via `ge=0` model constraint (`models/tables.py`)
