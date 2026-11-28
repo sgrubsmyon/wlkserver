@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import secrets
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timezone
 from decimal import Decimal, ROUND_HALF_UP
 
 from sqlalchemy import or_
@@ -138,17 +138,28 @@ def _save_space_in_menge(menge: str) -> str:
 
 
 def _datetime(value) -> str:
-    return value.strftime("%d.%m.%Y, %H:%M:%S Uhr") if value else ""
+    """Format a stored (UTC) timestamp in the shop's local time."""
+    if not value:
+        return ""
+    if value.tzinfo is None:
+        value = value.replace(tzinfo=timezone.utc)
+    return value.astimezone().strftime("%d.%m.%Y, %H:%M:%S Uhr")
 
 
 def _tse_datetime(value: str | None) -> str:
-    """DSFinV-K timestamp -> the shorter ISO form printed on the receipt."""
+    """DSFinV-K timestamp -> the shorter ISO form printed on the receipt.
+
+    Java parses the DSFinV-K string and formats it in the local timezone; keep
+    the same wall-clock display when the stored value carries another offset.
+    """
     if not value:
         return "???"
     try:
         parsed = datetime.fromisoformat(value)
     except ValueError:
         return value
+    if parsed.tzinfo is not None:
+        parsed = parsed.astimezone()
     return parsed.strftime("%Y-%m-%dT%H:%M:%S.") + f"{parsed.microsecond // 1000:03d}"
 
 
