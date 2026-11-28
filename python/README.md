@@ -88,6 +88,8 @@ once). `.env` is git-ignored — never commit secrets.
 | `TSE_COMMISSIONING_LOG` | `python/tse_commissioning.jsonl` | JSONL file recording the TSE commissioning steps (no PINs/PUKs) |
 | `VAT_ROUNDING_METHOD` | `horizontal` | Receipt VAT rounding: `horizontal` (per position, Java POS) or `vertical` (per VAT rate, e-invoice compatible). Invalid values abort startup |
 | `DSFINVK_EXPORT_DIR` | unset | Directory for the DSFinV-K ZIP written after every Tagesabschluss; unset means on-demand only |
+| `RECEIPT_NAME`, `RECEIPT_PHONE`, `RECEIPT_URL` | `DSFINVK_NAME` / empty | Shop header printed on receipts and receipt PDFs |
+| `TSE_SERIAL`, `TSE_SIG_ALGO`, `TSE_ZEITFORMAT`, `TSE_PUBLIC_KEY` | from latest settlement row | Fallbacks for the TSE values on receipt PDFs/TSE QR before the first Tagesabschluss has stored them |
 | `IMAGES_DIR` | unset | Directory with the article pictures (`<artikel_id>.jpg|png|webp`); unset disables the picture endpoints (503) |
 | `VORLAGEN_DIR` | `../git/vorlagen` | ODS templates for the exports (`Bestellvorlage_*.ods`, `Inventur.ods`, `Tages-/Monats-/Jahresabrechnung.ods`); a missing template fails that export |
 
@@ -190,6 +192,23 @@ the Java POS: `Z_KASSE_ID=YLUE036019`, `TAXONOMIE_VERSION=2.2`,
 fields are exported empty. The column order, delimiters and number formatting
 are read from `python/assets/dsfinvk/index.xml`.
 
+## Receipt PDFs (paperless)
+
+Every completed sale and storno writes a random `secrets.token_urlsafe(32)`
+token to `verkauf_pdf` (`migrations/06_verkauf_pdf/`).
+`GET /quittung/{token}.pdf` renders the stored receipt as an 80 mm PDF without
+login, with `Cache-Control: no-store`, `X-Robots-Tag: noindex` and
+`Referrer-Policy: no-referrer`. The token is the capability — treat it like a
+password and do not log it.
+
+The receipt layout is built once in `business/receipt.py` as a
+`ReceiptDocument` and rendered as ESC/POS (printer) or PDF (`reportlab`). The
+PDF adds the DSFinV-K TSE QR code (`V0;<clientID>;<processType>;<processData>;
+...;<signature>;<publicKey>`, drawn with `segno`); it is omitted when the TSE
+transaction failed or the signature/public key are not available yet. The FTP
+upload, retention cleanup and the `/aktuelle-quittung` QR display page are not
+implemented yet.
+
 ## Admin access
 
 Admin-only endpoints (POST/PATCH/DELETE on `/mwst` and `/pfand`, all `/users`
@@ -248,7 +267,9 @@ acceptable on a managed, isolated POS VLAN.
 Run `migrations/02_user_auth/migrate.sh` (as kassenadmin) to create the
 `user`/`anmeldung` tables and add `user_id` columns, then
 `migrations/03_gutschein_counter/migrate.sh` to create and seed the
-`gutschein_counter` row used for server-side voucher numbers. Back up first.
+`gutschein_counter` row used for server-side voucher numbers, and
+`migrations/06_verkauf_pdf/migrate.sh` to create the `verkauf_pdf` token table.
+Back up first.
 
 ## Testing
 

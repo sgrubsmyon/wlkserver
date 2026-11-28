@@ -2,12 +2,13 @@
 -- wlkserver: create the MariaDB database from scratch
 -- ============================================================
 -- Base schema: ../git/mysql/generateDB.sql (Java POS schema)
--- plus migrations/01..05 already applied:
+-- plus migrations/01..06 already applied:
 --   * all datetimes are TIMESTAMP (UTC)
 --   * user accounts, login log and `user_id` attribution columns
 --   * voucher number counter
 --   * art.bio / art.vegan
 --   * no legacy `training_*` tables (training uses `kasse_training`)
+--   * receipt PDF token table (`verkauf_pdf`)
 --
 -- WARNING: drops and recreates the databases `kasse` and `kasse_training`!
 --
@@ -138,6 +139,18 @@ CREATE TABLE verkauf (
     FOREIGN KEY (storno_von) REFERENCES verkauf(rechnungs_nr),
     FOREIGN KEY (user_id) REFERENCES `user`(user_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8;
+CREATE TABLE verkauf_pdf (
+    rechnungs_nr INTEGER(10) UNSIGNED NOT NULL,
+    token VARCHAR(64) NOT NULL,
+    created_at TIMESTAMP NOT NULL,
+    uploaded_at TIMESTAMP NULL DEFAULT NULL,
+    public_url VARCHAR(512) DEFAULT NULL,
+    error TEXT DEFAULT NULL,
+    PRIMARY KEY (rechnungs_nr),
+    UNIQUE KEY uq_verkauf_pdf_token (token),
+    FOREIGN KEY (rechnungs_nr) REFERENCES verkauf(rechnungs_nr)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8;
+
 CREATE TABLE verkauf_mwst (
     rechnungs_nr INTEGER(10) UNSIGNED NOT NULL,
     mwst_satz DECIMAL(6,5) NOT NULL,

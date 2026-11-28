@@ -25,7 +25,7 @@ from ..schemas.serializers import verkauf_public
 from ..session import SessionDep
 from ..dependencies import require_user
 from ..models import User
-from ..business.receipt_escpos import render_receipt
+from ..business.receipt import build_receipt, render_escpos
 from ..business.sale_workflow import create_sale
 from ..business.storno_logic import storno_sale
 from ..utils.pagination import paginate
@@ -153,7 +153,10 @@ def read_verkauf_escpos(rechnungs_nr: int, session: SessionDep) -> Response:
     v = session.get(Verkauf, rechnungs_nr)
     if not v:
         raise HTTPException(status_code=404, detail="Verkauf not found")
-    return Response(content=render_receipt(session, v), media_type="application/octet-stream")
+    return Response(
+        content=render_escpos(build_receipt(session, v)),
+        media_type="application/octet-stream",
+    )
 
 
 @router.post("/", response_model=VerkaufPublic)

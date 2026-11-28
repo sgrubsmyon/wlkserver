@@ -31,3 +31,8 @@ echo "***"
 echo "*** MIGRATION 05: DROP LEGACY TRAINING TABLES ***"
 echo "***"
 $SCRIPT_DIR/05_drop_training_tables/migrate.sh
+echo ""
+echo "***"
+echo "*** MIGRATION 06: RECEIPT PDF TOKENS ***"
+echo "***"
+$SCRIPT_DIR/06_verkauf_pdf/migrate.sh

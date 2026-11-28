@@ -13,6 +13,7 @@ from .tables import (
     Rabattaktion,
     VerkaufBase,
     Verkauf,
+    VerkaufPdf,
     VerkaufMwstBase,
     VerkaufMwst,
     VerkaufDetailsBase,

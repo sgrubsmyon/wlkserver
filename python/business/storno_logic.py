@@ -15,6 +15,7 @@ from ..models import (
     VerkaufMwst,
 )
 from ..repositories import storno_of
+from .receipt import add_receipt_pdf
 from .tse_signing import sign_receipt
 from .vat_calculator import _to_decimal
 
@@ -138,6 +139,7 @@ def create_storno(*args, **kwargs):
             session.add(invert_detail(d, storno_sale.rechnungs_nr))
         for m in original.verkauf_mwst or []:
             session.add(invert_mwst(m, storno_sale.rechnungs_nr))
+        add_receipt_pdf(session, storno_sale.rechnungs_nr, storno_sale.verkaufsdatum)
         session.flush()
         if commit:
             session.commit()

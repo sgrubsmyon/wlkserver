@@ -30,22 +30,13 @@ from .cash_register import (
     process_payment,
     update_kassenstand_for_sale,
 )
+from .receipt import add_receipt_pdf
+from .special_artikel import SPECIAL_ARTIKEL
 from .tse_signing import get_open_transaction, sign_receipt
 from .vat_calculator import calculate_mwst_values_in_rechnung
 from .voucher_logic import VOUCHER_LOCK, next_gutschein_nr, redeem_voucher
 
 CENT = Decimal("0.01")
-
-# Special article numbers from the shop's master data (Java `WindowContent`
-# uses the matching fixed IDs 1, 2, 3 and 7).
-SPECIAL_ARTIKEL = {
-    "rabatt": "RABATT1",
-    "rechnung_rabatt": "RABATT2",
-    "preisanpassung": "ANPASSUNG",
-    "anzahlung": "ANZAHLUNG",
-    "anzahlungsaufloesung": "ANZAHLAUFLOES",
-    "gutschein_einloesung": "GUTSCHEINEINLOES",
-}
 
 
 def _resolve(a, b):
@@ -793,6 +784,7 @@ def create_sale(session: Session, payload, user_id=None):
                     session=session, rechnungs_nr=new_v.rechnungs_nr,
                     commit=False, lock=False,
                 )
+            add_receipt_pdf(session, new_v.rechnungs_nr, new_v.verkaufsdatum)
             session.commit()
     except Exception:
         session.rollback()

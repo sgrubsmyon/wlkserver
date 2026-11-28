@@ -190,6 +190,24 @@ class Verkauf(VerkaufBase, table=True):
     verkauf_details: list["VerkaufDetails"] = Relationship(back_populates="verkauf")
 
 
+class VerkaufPdf(SQLModel, table=True):
+    """Public token of a receipt PDF (one per sale).
+
+    `uploaded_at`/`public_url` are filled by the later FTP upload worker; the
+    token already exists while the PDF is only available locally.
+    """
+    __tablename__ = 'verkauf_pdf'
+
+    rechnungs_nr: int = Field(primary_key=True, foreign_key="verkauf.rechnungs_nr")
+    token: str = Field(max_length=64, nullable=False, unique=True, index=True)
+    created_at: datetime = Field(sa_column=Column(TIMESTAMP, nullable=False))
+    uploaded_at: datetime | None = Field(
+        default=None, sa_column=Column(TIMESTAMP, nullable=True)
+    )
+    public_url: str | None = Field(max_length=512, default=None)
+    error: str | None = Field(default=None)
+
+
 # The base model, shared by all
 class VerkaufMwstBase(SQLModel):
     mwst_netto: float = Field(sa_column=DECIMAL(precision=13, scale=2))

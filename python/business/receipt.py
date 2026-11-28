@@ -1,10 +1,14 @@
-"""ESC/POS bytes of a receipt, mirroring Java `Quittung.printQuittungWithEscPos`.
+"""Shared receipt document, rendered as ESC/POS bytes and as PDF.
 
-The client forwards the bytes to the receipt printer through its local print
-agent; the server only prepares the document, so the layout lives here.
+The receipt layout (lines, alignment, VAT/payment/TSE blocks) is built once in
+`build_receipt`; the renderers only add their transport-specific formatting.
+The PDF additionally carries the DSFinV-K TSE QR code, which the receipt
+printer cannot print.
 """
 from __future__ import annotations
 
+import secrets
+from dataclasses import dataclass, field
 from datetime import datetime
 from decimal import Decimal, ROUND_HALF_UP
 
@@ -19,8 +23,9 @@ from ..models import (
     Gutschein,
     TSETransaction,
     Verkauf,
+    VerkaufPdf,
 )
-from .sale_workflow import SPECIAL_ARTIKEL
+from .special_artikel import SPECIAL_ARTIKEL
 
 ESC = b"\x1b"
 GS = b"\x1d"
@@ -30,6 +35,20 @@ BEZ_LAENGE = 23
 
 # Java `Quittung.printEscPosItems` prints these position types compactly on one line.
 COMPACT_TYPES = {"gutschein", "rabattrechnung", "anzahlung", "anzahlungsaufloesung"}
+
+
+@dataclass(frozen=True)
+class ReceiptLine:
+    text: str
+    bold: bool = False
+    large: bool = False
+
+
+@dataclass(frozen=True)
+class ReceiptDocument:
+    rechnungs_nr: int
+    lines: list[ReceiptLine] = field(default_factory=list)
+    qr_content: str | None = None
 
 
 def _dec(value) -> Decimal:
@@ -86,7 +105,7 @@ def _space_between(left, right, width: int = ROW_LENGTH) -> str:
     return left + " " * (width - len(left) - len(right)) + right
 
 
-def _line(text, *, bold: bool = False, font_a: bool = False) -> bytes:
+def _escpos_line(text, *, bold: bool = False, font_a: bool = False) -> bytes:
     data = bytearray()
     if font_a:
         data += ESC + b"M\x00"
@@ -213,7 +232,7 @@ def _position_type(session: Session, detail, vouchers) -> tuple[str, str]:
     return "artikel", kurzname or artikel_name
 
 
-def _positions(session: Session, verkauf: Verkauf, vat_index: dict[float, int]) -> bytes:
+def _position_lines(session: Session, verkauf: Verkauf, vat_index: dict[float, int]) -> list[ReceiptLine]:
     details = sorted(verkauf.verkauf_details or [], key=lambda d: d.vd_id or 0)
     vouchers = _voucher_names(session, details)
     anzahlung_prices = {
@@ -223,7 +242,7 @@ def _positions(session: Session, verkauf: Verkauf, vat_index: dict[float, int]) 
         ).all()
     }
 
-    data = bytearray()
+    lines = []
     for detail in details:
         kind, name = _position_type(session, detail, vouchers)
         artikel = detail.artikel
@@ -237,13 +256,13 @@ def _positions(session: Session, verkauf: Verkauf, vat_index: dict[float, int]) 
         index = vat_index.get(round(float(detail.mwst_satz or 0), 5), 0)
 
         if kind in COMPACT_TYPES:
-            data += _line(INDENT + _columns(
+            lines.append(ReceiptLine(INDENT + _columns(
                 [21, 7, 1], ["l", "r", "r"],
                 [name.strip(), _price(total), str(index)],
-            ))
+            )))
         else:
-            data += _line(INDENT + _left(name.strip(), BEZ_LAENGE))
-            data += _line(INDENT + _columns(
+            lines.append(ReceiptLine(INDENT + _left(name.strip(), BEZ_LAENGE)))
+            lines.append(ReceiptLine(INDENT + _columns(
                 [7, 6, 6, 7, 1], ["r"] * 5,
                 [
                     _save_space_in_menge(menge),
@@ -252,22 +271,23 @@ def _positions(session: Session, verkauf: Verkauf, vat_index: dict[float, int]) 
                     "" if detail.vd_id in anzahlung_prices else _price(total),
                     str(index),
                 ],
-            ))
-    return bytes(data)
+            )))
+    return lines
 
 
-def _totals(session: Session, verkauf: Verkauf) -> bytes:
+def _total_lines(verkauf: Verkauf) -> list[ReceiptLine]:
     details = verkauf.verkauf_details or []
     total = sum((_dec(d.ges_preis) for d in details), Decimal("0"))
     rows = sorted(verkauf.verkauf_mwst or [], key=lambda m: m.mwst_satz)
-    data = bytearray()
-    data += _line(INDENT + "-" * ROW_LENGTH)
-    data += _line(INDENT + _columns(
-        [5, 7, 7, 7, 1], ["l", "r", "r", "r", "r"],
-        ["MwSt.", "Netto", "Steuer", "Umsatz", "M"],
-    ))
+    lines = [
+        ReceiptLine(INDENT + "-" * ROW_LENGTH),
+        ReceiptLine(INDENT + _columns(
+            [5, 7, 7, 7, 1], ["l", "r", "r", "r", "r"],
+            ["MwSt.", "Netto", "Steuer", "Umsatz", "M"],
+        )),
+    ]
     for index, row in enumerate(rows, start=1):
-        data += _line(INDENT + _columns(
+        lines.append(ReceiptLine(INDENT + _columns(
             [5, 7, 7, 7, 1], ["l", "r", "r", "r", "r"],
             [
                 _vat(row.mwst_satz),
@@ -276,89 +296,218 @@ def _totals(session: Session, verkauf: Verkauf) -> bytes:
                 _price(_dec(row.mwst_netto) + _dec(row.mwst_betrag)),
                 str(index),
             ],
-        ))
-    data += b"\n"
+        )))
+    lines.append(ReceiptLine(""))
 
-    def payment(label: str, amount) -> bytes:
-        return _line(INDENT + " " + _columns(
-            [10, 12], ["l", "r"], [label, f"{_price(amount)} €"], BEZ_LAENGE,
-        ), bold=True, font_a=True)
+    def payment(label: str, amount) -> ReceiptLine:
+        return ReceiptLine(
+            INDENT + " " + _columns(
+                [10, 12], ["l", "r"], [label, f"{_price(amount)} €"], BEZ_LAENGE,
+            ),
+            bold=True,
+            large=True,
+        )
 
     if verkauf.ec_zahlung:
-        data += payment("EC", total)
+        lines.append(payment("EC", total))
     else:
-        data += payment("BAR", total)
+        lines.append(payment("BAR", total))
         if verkauf.kunde_gibt is not None:
-            data += payment("Kunde gibt", verkauf.kunde_gibt)
-            data += payment("Rückgeld", _dec(verkauf.kunde_gibt) - total)
-    data += b"\n"
+            lines.append(payment("Kunde gibt", verkauf.kunde_gibt))
+            lines.append(payment("Rückgeld", _dec(verkauf.kunde_gibt) - total))
+    lines.append(ReceiptLine(""))
 
     if verkauf.storno_von is not None:
-        data += _line(INDENT + "!!! STORNO VON !!!")
-        data += _line(INDENT + f"!!! RECHN.-NR. {verkauf.storno_von} !!!")
-        data += b"\n"
-    return bytes(data)
+        lines.append(ReceiptLine(INDENT + "!!! STORNO VON !!!"))
+        lines.append(ReceiptLine(INDENT + f"!!! RECHN.-NR. {verkauf.storno_von} !!!"))
+        lines.append(ReceiptLine(""))
+    return lines
 
 
-def _tse_block(session: Session, verkauf: Verkauf) -> bytes:
+def _tse_block(tx, status) -> list[ReceiptLine]:
+    lines = [ReceiptLine(
+        INDENT + ("--- TSE ausgefallen!!! ---" if tx and tx.tse_error else "--- TSE ---")
+    )]
+    if tx is None:
+        lines.append(ReceiptLine(INDENT + "TSE-Daten nicht verfügbar"))
+        return lines
+
+    lines.append(ReceiptLine(INDENT + _space_between("Start:", _tse_datetime(tx.transaction_start))))
+    lines.append(ReceiptLine(INDENT + _space_between("Ende:", _tse_datetime(tx.transaction_end))))
+    if tx.tse_error:
+        return lines
+
+    if tx.transaction_number is not None:
+        lines.append(ReceiptLine(
+            INDENT + _space_between("Transaktionsnr.:", str(tx.transaction_number))
+        ))
+    z_kasse_id = config.env("DSFINVK_Z_KASSE_ID")
+    if z_kasse_id:
+        lines.append(ReceiptLine(INDENT + "Kassen-Seriennr. (clientID):"))
+        lines.append(ReceiptLine(INDENT + _right(z_kasse_id)))
+
+    serial = config.env("TSE_SERIAL") or (status.tse_serial if status is not None else None)
+    if serial:
+        lines.append(ReceiptLine(INDENT + _space_between("TSE-Seriennr.:", serial[:16])))
+        for start in range(16, len(serial), 24):
+            lines.append(ReceiptLine(INDENT + _right(serial[start:start + 24])))
+    else:
+        lines.append(ReceiptLine(
+            INDENT + _space_between("TSE-Seriennr.:", "nicht verfügbar")
+        ))
+    return lines
+
+
+def tse_qr_content(tx: TSETransaction | None, status: AbrechnungTagTse | None) -> str | None:
+    """DSFinV-K Anhang I TSE QR content (`Quittung.printEscPosTSEQRCode`)."""
+    if tx is None or tx.tse_error:
+        return None
+    if tx.transaction_number is None or tx.signature_counter is None:
+        return None
+    if not (tx.transaction_start and tx.transaction_end and tx.signature_base64):
+        return None
+    if not (tx.process_type and tx.process_data):
+        return None
+
+    client_id = config.env("DSFINVK_Z_KASSE_ID")
+    sig_algo = (status.tse_sig_algo if status else None) or config.env("TSE_SIG_ALGO")
+    time_format = (status.tse_time_format if status else None) or config.env("TSE_ZEITFORMAT")
+    public_key = (status.tse_public_key if status else None) or config.env("TSE_PUBLIC_KEY")
+    if not (client_id and sig_algo and time_format and public_key):
+        return None
+
+    return ";".join([
+        "V0",
+        client_id,
+        tx.process_type,
+        tx.process_data,
+        str(tx.transaction_number),
+        str(tx.signature_counter),
+        tx.transaction_start,
+        tx.transaction_end,
+        sig_algo,
+        time_format,
+        tx.signature_base64,
+        public_key,
+    ])
+
+
+def build_receipt(session: Session, verkauf: Verkauf) -> ReceiptDocument:
+    """Build the common receipt document from the stored sale."""
+    name, address, phone, url = _shop_lines()
+    vat_rows = sorted(verkauf.verkauf_mwst or [], key=lambda m: m.mwst_satz)
+    vat_index = {round(float(row.mwst_satz), 5): i for i, row in enumerate(vat_rows, start=1)}
     tx = session.exec(
         select(TSETransaction)
         .where(TSETransaction.rechnungs_nr == verkauf.rechnungs_nr)
         .order_by(TSETransaction.transaction_id.desc())
     ).first()
-    data = bytearray()
-    data += _line(INDENT + ("--- TSE ausgefallen!!! ---" if tx and tx.tse_error else "--- TSE ---"))
-    if tx is None:
-        data += _line(INDENT + "TSE-Daten nicht verfügbar")
-        return bytes(data)
-
-    data += _line(INDENT + _space_between("Start:", _tse_datetime(tx.transaction_start)))
-    data += _line(INDENT + _space_between("Ende:", _tse_datetime(tx.transaction_end)))
-    if tx.tse_error:
-        return bytes(data)
-
-    if tx.transaction_number is not None:
-        data += _line(INDENT + _space_between("Transaktionsnr.:", str(tx.transaction_number)))
-    z_kasse_id = config.env("DSFINVK_Z_KASSE_ID")
-    if z_kasse_id:
-        data += _line(INDENT + "Kassen-Seriennr. (clientID):")
-        data += _line(INDENT + _right(z_kasse_id))
-
     status = session.exec(
         select(AbrechnungTagTse).order_by(AbrechnungTagTse.id.desc())
     ).first()
-    serial = config.env("TSE_SERIAL") or (status.tse_serial if status is not None else None)
-    if serial:
-        data += _line(INDENT + _space_between("TSE-Seriennr.:", serial[:16]))
-        for start in range(16, len(serial), 24):
-            data += _line(INDENT + _right(serial[start:start + 24]))
-    else:
-        data += _line(INDENT + _space_between("TSE-Seriennr.:", "nicht verfügbar"))
-    return bytes(data)
+
+    lines = [
+        ReceiptLine(INDENT + _center(name), bold=True),
+        ReceiptLine(INDENT + _center(address)),
+        ReceiptLine(INDENT + _center(phone)),
+        ReceiptLine(INDENT + _center(url)),
+        ReceiptLine(INDENT + "-" * ROW_LENGTH),
+        ReceiptLine(INDENT + _center(_datetime(verkauf.verkaufsdatum))),
+        ReceiptLine(INDENT + _space_between("Rechnungsnummer:", verkauf.rechnungs_nr)),
+        ReceiptLine(INDENT + "-" * ROW_LENGTH),
+        ReceiptLine(INDENT + "Bezeichnung"),
+        ReceiptLine(INDENT + _columns(
+            [7, 6, 6, 7, 1], ["r"] * 5, ["Menge", "Stk", "Einzel", "Ges. €", "M"],
+        )),
+        ReceiptLine(INDENT + "-" * ROW_LENGTH),
+    ]
+    lines += _position_lines(session, verkauf, vat_index)
+    lines += _total_lines(verkauf)
+    lines += _tse_block(tx, status)
+    return ReceiptDocument(
+        rechnungs_nr=verkauf.rechnungs_nr,
+        lines=lines,
+        qr_content=tse_qr_content(tx, status),
+    )
 
 
-def render_receipt(session: Session, verkauf: Verkauf) -> bytes:
-    """Complete ESC/POS job for one stored receipt."""
-    name, address, phone, url = _shop_lines()
-    vat_rows = sorted(verkauf.verkauf_mwst or [], key=lambda m: m.mwst_satz)
-    vat_index = {round(float(row.mwst_satz), 5): i for i, row in enumerate(vat_rows, start=1)}
-
+def render_escpos(document: ReceiptDocument) -> bytes:
+    """ESC/POS job; the printer has no QR support, so the PDF carries the TSE QR."""
     data = bytearray(ESC + b"@" + ESC + b"t\x13" + ESC + b"M\x01")  # init, CP858, font B
-    data += _line(INDENT + _center(name), bold=True)
-    data += _line(INDENT + _center(address))
-    data += _line(INDENT + _center(phone))
-    data += _line(INDENT + _center(url))
-    data += _line(INDENT + "-" * ROW_LENGTH)
-    data += _line(INDENT + _center(_datetime(verkauf.verkaufsdatum)))
-    data += _line(INDENT + _space_between("Rechnungsnummer:", verkauf.rechnungs_nr))
-    data += _line(INDENT + "-" * ROW_LENGTH)
-    data += _line(INDENT + "Bezeichnung")
-    data += _line(INDENT + _columns(
-        [7, 6, 6, 7, 1], ["r"] * 5, ["Menge", "Stk", "Einzel", "Ges. €", "M"],
-    ))
-    data += _line(INDENT + "-" * ROW_LENGTH)
-    data += _positions(session, verkauf, vat_index)
-    data += _totals(session, verkauf)
-    data += _tse_block(session, verkauf)
+    for line in document.lines:
+        data += _escpos_line(line.text, bold=line.bold, font_a=line.large)
     data += b"\n" * 6 + GS + b"V\x00"  # feed 6 lines, full cut
     return bytes(data)
+
+
+def render_pdf(document: ReceiptDocument) -> bytes:
+    """PDF receipt with the DSFinV-K TSE QR code (80 mm wide)."""
+    import segno
+    from io import BytesIO
+    from reportlab.lib.units import mm
+    from reportlab.pdfgen import canvas
+
+    page_width = 80 * mm
+    margin = 5 * mm
+    normal_size = 8.5
+    large_size = 10.5
+    normal_leading = 3.2 * mm
+    large_leading = 4.2 * mm
+    qr_size = 45 * mm
+    qr_extra = qr_size + 12 * mm
+
+    def leading(line: ReceiptLine) -> float:
+        return large_leading if line.large else normal_leading
+
+    height = 2 * margin + sum(leading(line) for line in document.lines)
+    if document.qr_content:
+        height += qr_extra
+    height = max(height, 120 * mm)
+
+    buffer = BytesIO()
+    pdf = canvas.Canvas(buffer, pagesize=(page_width, height), pageCompression=1)
+    pdf.setTitle(f"Quittung {document.rechnungs_nr}")
+    pdf.setAuthor("Weltladenkasse")
+
+    y = height - margin
+    for line in document.lines:
+        y -= leading(line)
+        pdf.setFont("Courier-Bold" if line.bold else "Courier",
+                    large_size if line.large else normal_size)
+        pdf.drawString(margin, y, line.text)
+
+    if document.qr_content:
+        y -= 4 * mm
+        pdf.setFont("Courier", 8)
+        pdf.drawCentredString(page_width / 2, y, "TSE-Daten (QR)")
+        y -= 4 * mm
+        qr = segno.make(document.qr_content, error="m")
+        matrix = qr.matrix
+        border = 4
+        modules = len(matrix) + 2 * border
+        module = qr_size / modules
+        left = (page_width - qr_size) / 2
+        for row_index, row in enumerate(matrix):
+            for col_index, value in enumerate(row):
+                if value:
+                    pdf.rect(
+                        left + (col_index + border) * module,
+                        y - (row_index + border + 1) * module,
+                        module, module, stroke=0, fill=1,
+                    )
+        y -= qr_size
+
+    pdf.showPage()
+    pdf.save()
+    return buffer.getvalue()
+
+
+def add_receipt_pdf(session: Session, rechnungs_nr: int, created_at: datetime) -> VerkaufPdf:
+    """Create the public token row inside the sale/storno transaction."""
+    row = VerkaufPdf(
+        rechnungs_nr=rechnungs_nr,
+        token=secrets.token_urlsafe(32),
+        created_at=created_at,
+    )
+    session.add(row)
+    return row

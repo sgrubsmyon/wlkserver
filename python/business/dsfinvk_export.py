@@ -38,7 +38,7 @@ from ..models import (
     TSETransaction,
 )
 from ..repositories import sales_between
-from .sale_workflow import SPECIAL_ARTIKEL
+from .special_artikel import SPECIAL_ARTIKEL
 from .vat_calculator import _to_decimal
 
 from .. import config
