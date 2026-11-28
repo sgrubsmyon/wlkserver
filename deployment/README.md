@@ -83,8 +83,15 @@ vendored prebuilt in `assets/SE-API-C/bin/` (see `python/README.md`).
 
 ## 4. Configure
 
-Create `/opt/wlkserver/python/.env` (git-ignored, never commit it) with at
-least:
+Create `/opt/wlkserver/python/.env` (git-ignored, never commit it):
+
+```
+sudo -u wlkserver touch /opt/wlkserver/python/.env
+sudo chmod 600 /opt/wlkserver/python/.env         # Only wlkserver user can read, file will contain credentials
+sudo -u wlkserver vim /opt/wlkserver/python/.env
+```
+
+The .env must contain at least:
 
 ```
 DBHOST=localhost
@@ -98,17 +105,17 @@ Generate `AUTH_SECRET` with
 `python3 -c "import secrets; print(secrets.token_hex(32))"`.
 Add the TSE and DSFinV-K variables from the table in `python/README.md` when
 they apply. The ODS exports need the Java POS templates: copy
-`../git/vorlagen/` to `/opt/wlkserver/vorlagen/` and set
-`VORLAGEN_DIR=/opt/wlkserver/vorlagen` (the default `../git/vorlagen` only
+`../git/vorlagen/` to `/opt/wlkserver/vorlagen/`:
+
+```
+sudo -u wlkserver cp -ir ../git/vorlagen/ /opt/wlkserver/vorlagen/
+```
+
+and set `VORLAGEN_DIR=/opt/wlkserver/vorlagen` (the default `../git/vorlagen` only
 matches a development checkout). A missing template makes that one export fail
 with a 500 and a `VORLAGEN_DIR` hint; everything else keeps working. The file is
 read by `config.py` itself, so no `EnvironmentFile` is needed in the unit. Make
 it readable for the service user only:
-
-```
-sudo chown wlkserver:wlkserver /opt/wlkserver/python/.env
-sudo chmod 600 /opt/wlkserver/python/.env
-```
 
 For a fresh install the schema is created by `deployment/create_db.sql` (step
 0). When upgrading an existing database instead, run the migrations in
