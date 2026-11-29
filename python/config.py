@@ -4,6 +4,7 @@ Values are read on access (not cached at import), so tests and long-running
 processes see environment changes, like the per-request VAT rounding method.
 """
 import os
+from datetime import datetime, timezone
 from pathlib import Path
 
 from dotenv import load_dotenv, dotenv_values
@@ -113,6 +114,58 @@ def tse_time_admin_pin() -> bytes | None:
 
 def dsfinvk_export_dir() -> str | None:
     return env("DSFINVK_EXPORT_DIR")
+
+
+def receipt_pdf_settings() -> dict | None:
+    """SFTP upload settings; None when receipt upload is not configured.
+
+    A partially configured upload raises at startup instead of silently leaving
+    receipts unpublished. Credentials must come from `.env`, never from git.
+    `RECEIPT_PDF_UPLOAD_ENABLED=0` is the explicit off switch.
+    """
+    if (env("RECEIPT_PDF_UPLOAD_ENABLED", "1") or "").strip().lower() in (
+        "0", "false", "no", "off",
+    ):
+        return None
+    host = env("RECEIPT_PDF_SFTP_HOST")
+    if not host:
+        return None
+    required = (
+        "RECEIPT_PDF_SFTP_USER",
+        "RECEIPT_PDF_SFTP_DIR",
+        "RECEIPT_PDF_PUBLIC_BASE_URL",
+        "RECEIPT_PDF_UPLOAD_FROM",
+    )
+    missing = [name for name in required if not env(name)]
+    if not env("RECEIPT_PDF_SFTP_PASSWORD") and not env("RECEIPT_PDF_SFTP_KEY"):
+        missing.append("RECEIPT_PDF_SFTP_PASSWORD or RECEIPT_PDF_SFTP_KEY")
+    if missing:
+        raise RuntimeError(
+            "Receipt PDF upload is configured but incomplete: " + ", ".join(missing)
+        )
+    try:
+        upload_from = datetime.fromisoformat(env("RECEIPT_PDF_UPLOAD_FROM"))
+    except ValueError as exc:
+        raise RuntimeError(
+            "RECEIPT_PDF_UPLOAD_FROM must be an ISO 8601 timestamp, "
+            "e.g. 2026-12-01T00:00:00+01:00"
+        ) from exc
+    if upload_from.tzinfo is None:
+        upload_from = upload_from.replace(tzinfo=timezone.utc)
+    return {
+        "host": host,
+        "port": int(env("RECEIPT_PDF_SFTP_PORT", "22")),
+        "user": env("RECEIPT_PDF_SFTP_USER"),
+        "password": env("RECEIPT_PDF_SFTP_PASSWORD"),
+        "key": env("RECEIPT_PDF_SFTP_KEY"),
+        "key_passphrase": env("RECEIPT_PDF_SFTP_KEY_PASSPHRASE"),
+        "known_hosts": env("RECEIPT_PDF_SFTP_KNOWN_HOSTS"),
+        "remote_dir": env("RECEIPT_PDF_SFTP_DIR"),
+        "public_base_url": env("RECEIPT_PDF_PUBLIC_BASE_URL").rstrip("/"),
+        "upload_from": upload_from,
+        "interval": max(5, int(env("RECEIPT_PDF_UPLOAD_INTERVAL", "60"))),
+        "retention_days": max(0, int(env("RECEIPT_PDF_RETENTION_DAYS", "30"))),
+    }
 
 
 def images_dir() -> str | None:

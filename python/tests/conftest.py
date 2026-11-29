@@ -1,5 +1,8 @@
 import os
 
+# Tests must never upload receipts to the real public webserver.
+os.environ["RECEIPT_PDF_UPLOAD_ENABLED"] = "0"
+
 import pytest
 from sqlalchemy import event
 from sqlalchemy.engine import make_url

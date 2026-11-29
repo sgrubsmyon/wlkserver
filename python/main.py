@@ -6,6 +6,7 @@ from fastapi.responses import FileResponse, JSONResponse
 
 from .business.errors import DomainError
 from . import config
+from .business.receipt_upload import start_upload_worker, stop_upload_worker
 from .business.training import ensure_training_database
 from .business.vat_calculator import vat_rounding_method
 from .dependencies import require_user
@@ -33,7 +34,9 @@ from .routers import (
 async def lifespan(app: FastAPI):
     # In training mode this creates and seeds the disposable sandbox database.
     ensure_training_database()
+    start_upload_worker()
     yield
+    stop_upload_worker()
     # Release the TSE so a restart can open the device again.
     tse_client.close()
 

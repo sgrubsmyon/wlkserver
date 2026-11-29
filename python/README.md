@@ -90,6 +90,13 @@ once). `.env` is git-ignored — never commit secrets.
 | `DSFINVK_EXPORT_DIR` | unset | Directory for the DSFinV-K ZIP written after every Tagesabschluss; unset means on-demand only |
 | `RECEIPT_NAME`, `RECEIPT_PHONE`, `RECEIPT_URL` | `DSFINVK_NAME` / empty | Shop header printed on receipts and receipt PDFs |
 | `TSE_SERIAL`, `TSE_SIG_ALGO`, `TSE_ZEITFORMAT`, `TSE_PUBLIC_KEY` | from latest settlement row | Fallbacks for the TSE values on receipt PDFs/TSE QR before the first Tagesabschluss has stored them |
+| `RECEIPT_PDF_UPLOAD_ENABLED` | `1` | `0` disables the SFTP upload worker (also forced off in training and tests) |
+| `RECEIPT_PDF_SFTP_HOST`, `_PORT`, `_USER`, `_PASSWORD` | unset / `22` | SFTP target for receipt PDFs; credentials belong in `.env` |
+| `RECEIPT_PDF_SFTP_KEY`, `_KEY_PASSPHRASE`, `_KNOWN_HOSTS` | unset | Alternative key login and optional `known_hosts` file; host keys are always verified |
+| `RECEIPT_PDF_SFTP_DIR`, `RECEIPT_PDF_PUBLIC_BASE_URL` | unset | Dedicated remote directory and its public URL prefix, e.g. `https://www.weltladen-bonn.org/quittung` |
+| `RECEIPT_PDF_UPLOAD_FROM` | — | ISO timestamp; only receipts created at/after this moment are published (prevents backfilling old/test receipts) |
+| `RECEIPT_PDF_UPLOAD_INTERVAL` | `60` | Seconds between upload retry passes (minimum 5) |
+| `RECEIPT_PDF_RETENTION_DAYS` | `30` | Delete public PDFs older than this once a day; `0` disables cleanup |
 | `IMAGES_DIR` | unset | Directory with the article pictures (`<artikel_id>.jpg|png|webp`); unset disables the picture endpoints (503) |
 | `VORLAGEN_DIR` | `../git/vorlagen` | ODS templates for the exports (`Bestellvorlage_*.ods`, `Inventur.ods`, `Tages-/Monats-/Jahresabrechnung.ods`); a missing template fails that export |
 
@@ -205,9 +212,24 @@ The receipt layout is built once in `business/receipt.py` as a
 `ReceiptDocument` and rendered as ESC/POS (printer) or PDF (`reportlab`). The
 PDF adds the DSFinV-K TSE QR code (`V0;<clientID>;<processType>;<processData>;
 ...;<signature>;<publicKey>`, drawn with `segno`); it is omitted when the TSE
-transaction failed or the signature/public key are not available yet. The FTP
-upload, retention cleanup and the `/aktuelle-quittung` QR display page are not
-implemented yet.
+transaction failed or the signature/public key are not available yet. The
+`/aktuelle-quittung` QR display page is not implemented yet.
+
+### SFTP upload and retention
+
+`business/receipt_upload.py` runs a background thread inside the API process.
+It publishes pending PDFs atomically (`<token>.pdf.tmp` then rename), sets
+`uploaded_at` and `public_url`, and retries failed rows on the next pass. The
+remote directory must already exist; set `RECEIPT_PDF_PUBLIC_BASE_URL` to its
+public URL prefix. Host keys are verified (no automatic acceptance); add the
+server key to `~/.ssh/known_hosts` or point `RECEIPT_PDF_SFTP_KNOWN_HOSTS` at a
+dedicated file. Use a directory reserved for receipt PDFs: the daily cleanup
+deletes every old `.pdf` there. Set `RECEIPT_PDF_UPLOAD_FROM` to the go-live
+timestamp so existing/test receipts are not backfilled. Once a day the worker
+also deletes `.pdf` files older than `RECEIPT_PDF_RETENTION_DAYS` and
+`.pdf.tmp` files older than one day. Training mode and the test suite never
+upload. A partially configured SFTP target aborts startup instead of silently
+leaving receipts unpublished.
 
 ## Admin access
 
