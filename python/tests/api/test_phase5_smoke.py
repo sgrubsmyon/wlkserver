@@ -32,8 +32,8 @@ def test_tse_flow(client):
     # create a sale and tse transaction
     vr = client.post("/verkauf/", json={})
     assert vr.status_code == 200
-    rn = vr.json()["rechnungs_nr"]
-    r = client.post("/tse/transaction", json={"rechnungs_nr": rn, "process_type": "Kassenbeleg-V1"})
+    rn = vr.json()["beleg_nr"]
+    r = client.post("/tse/transaction", json={"beleg_nr": rn, "process_type": "Kassenbeleg-V1"})
     assert r.status_code == 200
     tid = r.json()["transaction_id"]
     r = client.get(f"/tse/transaction/{tid}")

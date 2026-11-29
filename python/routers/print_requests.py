@@ -28,28 +28,28 @@ def next_print_request(session: SessionDep):
     if row is None:
         return None
     return {
-        "rechnungs_nr": row.rechnungs_nr,
+        "beleg_nr": row.beleg_nr,
         "requested_at": row.print_requested_at,
     }
 
 
-def _finish(rechnungs_nr: int, session, error: str | None) -> dict:
+def _finish(beleg_nr: int, session, error: str | None) -> dict:
     row = session.exec(
-        select(VerkaufPdf).where(VerkaufPdf.rechnungs_nr == rechnungs_nr)
+        select(VerkaufPdf).where(VerkaufPdf.beleg_nr == beleg_nr)
     ).first()
     if row is None:
         raise HTTPException(status_code=404, detail="Quittung not found")
     row.print_printed_at = datetime.now(timezone.utc)
     session.add(row)
     session.commit()
-    return {"rechnungs_nr": rechnungs_nr, "status": "failed" if error else "done"}
+    return {"beleg_nr": beleg_nr, "status": "failed" if error else "done"}
 
 
-@router.post("/{rechnungs_nr}/done")
-def print_request_done(rechnungs_nr: int, session: SessionDep):
-    return _finish(rechnungs_nr, session, None)
+@router.post("/{beleg_nr}/done")
+def print_request_done(beleg_nr: int, session: SessionDep):
+    return _finish(beleg_nr, session, None)
 
 
-@router.post("/{rechnungs_nr}/failed")
-def print_request_failed(rechnungs_nr: int, session: SessionDep):
-    return _finish(rechnungs_nr, session, "Druck fehlgeschlagen")
+@router.post("/{beleg_nr}/failed")
+def print_request_failed(beleg_nr: int, session: SessionDep):
+    return _finish(beleg_nr, session, "Druck fehlgeschlagen")

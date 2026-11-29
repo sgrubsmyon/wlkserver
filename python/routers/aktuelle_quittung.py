@@ -77,8 +77,8 @@ _PAGE = """<!doctype html>
   let requestedFor = null;
 
   function showMeta(state) {
-    meta.textContent = state.rechnungs_nr != null && state.summe != null
-      ? `Rechnung Nr. ${state.rechnungs_nr} · ${euro.format(state.summe)}`
+    meta.textContent = state.beleg_nr != null && state.summe != null
+      ? `Beleg Nr. ${state.beleg_nr} · ${euro.format(state.summe)}`
       : '';
     const date = state.verkaufsdatum ? new Date(state.verkaufsdatum) : null;
     if (date && !Number.isNaN(date.getTime())) {
@@ -116,7 +116,7 @@ _PAGE = """<!doctype html>
           printButton.hidden = true;
           message.textContent = 'Beleg wird vorbereitet …';
         } else if (state.status === 'failed') {
-          if (requestedFor !== state.rechnungs_nr) printButton.hidden = false;
+          if (requestedFor !== state.beleg_nr) printButton.hidden = false;
           message.textContent = 'Online-Beleg derzeit nicht verfügbar.';
         } else {
           requestedFor = null;
@@ -135,7 +135,7 @@ _PAGE = """<!doctype html>
       const response = await fetch('/aktuelle-quittung/print', { method: 'POST' });
       if (!response.ok) throw new Error();
       const state = await response.json();
-      requestedFor = state.rechnungs_nr;
+      requestedFor = state.beleg_nr;
       printButton.hidden = true;
       message.textContent = 'Druckauftrag an die Kasse gesendet.';
     } catch {
@@ -195,13 +195,13 @@ def _current_row(session) -> VerkaufPdf | None:
         select(VerkaufPdf).order_by(
             VerkaufPdf.displayed_at.desc(),
             VerkaufPdf.created_at.desc(),
-            VerkaufPdf.rechnungs_nr.desc(),
+            VerkaufPdf.beleg_nr.desc(),
         )
     ).first()
 
 
 def _receipt_meta(session, row: VerkaufPdf) -> dict:
-    verkauf = session.get(Verkauf, row.rechnungs_nr)
+    verkauf = session.get(Verkauf, row.beleg_nr)
     summe = None
     verkaufsdatum = None
     if verkauf is not None:
@@ -210,7 +210,7 @@ def _receipt_meta(session, row: VerkaufPdf) -> dict:
         )
         verkaufsdatum = verkauf.verkaufsdatum
     return {
-        "rechnungs_nr": row.rechnungs_nr,
+        "beleg_nr": row.beleg_nr,
         "summe": summe,
         "verkaufsdatum": verkaufsdatum,
     }
@@ -245,7 +245,7 @@ def request_print(session: SessionDep) -> dict:
     row.print_printed_at = None
     session.add(row)
     session.commit()
-    return {"status": "requested", "rechnungs_nr": row.rechnungs_nr}
+    return {"status": "requested", "beleg_nr": row.beleg_nr}
 
 
 @router.get("/aktuelle-quittung/qr.svg")

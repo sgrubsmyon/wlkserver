@@ -45,7 +45,7 @@ def _sale_detail(session, price=-4.0):
     session.refresh(v)
     d = VerkaufDetails(
         position=1, stueckzahl=1, ges_preis=price, mwst_satz=0.19,
-        rechnungs_nr=v.rechnungs_nr,
+        beleg_nr=v.beleg_nr,
     )
     session.add(d)
     session.commit()

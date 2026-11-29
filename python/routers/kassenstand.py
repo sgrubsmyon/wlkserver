@@ -39,7 +39,7 @@ router = APIRouter(
 @router.get("/")
 def read_kassenstaende(
     session: SessionDep,
-    rechnungen: bool = False,
+    belege: bool = False,
     von: Optional[datetime] = None,
     bis: Optional[datetime] = None,
     offset: int = 0,
@@ -47,11 +47,11 @@ def read_kassenstaende(
 ) -> list[KassenstandPublic]:
     """List cash drawer bookings, newest first.
 
-    By default only manual bookings are returned; `rechnungen=true` also includes
+    By default only manual bookings are returned; `belege=true` also includes
     the automatic entries written by sales and stornos.
     """
     selection = select(Kassenstand)
-    if not rechnungen:
+    if not belege:
         selection = selection.where(Kassenstand.manuell == True)
     if von is not None:
         selection = selection.where(Kassenstand.buchungsdatum >= von)
@@ -110,7 +110,7 @@ def create_kassenstand(kassenstand: KassenstandCreate, session: SessionDep, cred
 
     Validates the new balance against the current one (Entnahme must not
     increase it, a withdrawal must not exceed the cash in the drawer) and inserts
-    the row under `KASSENSTAND_LOCK`. A referenced `rechnungs_nr` must exist, and
+    the row under `KASSENSTAND_LOCK`. A referenced `beleg_nr` must exist, and
     the booking user is taken from the body or the bearer token.
     """
     user_id = kassenstand.user_id if hasattr(kassenstand, "user_id") else None
@@ -119,8 +119,8 @@ def create_kassenstand(kassenstand: KassenstandCreate, session: SessionDep, cred
         p = decode_token(credentials.credentials)
         if p:
             user_id = p.get("user_id")
-    if kassenstand.rechnungs_nr is not None:
-        v = session.get(Verkauf, kassenstand.rechnungs_nr)
+    if kassenstand.beleg_nr is not None:
+        v = session.get(Verkauf, kassenstand.beleg_nr)
         if not v:
             raise HTTPException(status_code=400, detail="Verkauf not found")
     from ..business.cash_register import get_current_balance, validate_balance_change, KASSENSTAND_LOCK
@@ -135,7 +135,7 @@ def create_kassenstand(kassenstand: KassenstandCreate, session: SessionDep, cred
             neuer_kassenstand=kassenstand.neuer_kassenstand,
             manuell=kassenstand.manuell,
             entnahme=kassenstand.entnahme,
-            rechnungs_nr=kassenstand.rechnungs_nr,
+            beleg_nr=kassenstand.beleg_nr,
             kommentar=kassenstand.kommentar,
             user_id=user_id,
         )

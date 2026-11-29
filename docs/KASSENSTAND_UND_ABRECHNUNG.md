@@ -123,7 +123,7 @@ Response (`KassenstandPublic`):
   "neuer_kassenstand": 150.0,
   "manuell": true,
   "entnahme": false,
-  "rechnungs_nr": null,
+  "beleg_nr": null,
   "kommentar": "Gezaehlter Kassenstand"
 }
 ```
@@ -134,18 +134,18 @@ Fields:
   It is an absolute balance, not a difference.
 - `manuell` — `true` for anything entered by hand. The default list
   (`GET /kassenstand/`) only shows manual entries; sale entries only appear with
-  `?rechnungen=true`.
+  `?belege=true`.
 - `entnahme` — a cash withdrawal (money leaves the shop). The new balance must be
   lower than the previous one and must not go below zero, otherwise `400`. An
   `Entnahme` is a manual entry with `manuell: true`; "Tagesabschluss" is not one.
-- `rechnungs_nr` — optional link to a receipt; the receipt must exist (`400`).
+- `beleg_nr` — optional link to a receipt; the receipt must exist (`400`).
 - `kommentar` — free text, max. 70 characters. Use `"Tagesabschluss"` for the
   closing count, so it is recognizable in the ledger.
 - The entry is attributed to the authenticated user (`user_id` from the token).
 
 Reading the ledger:
 
-- `GET /kassenstand/` — manual entries, newest first. Filters: `rechnungen=true`
+- `GET /kassenstand/` — manual entries, newest first. Filters: `belege=true`
   (include sale entries), `von` / `bis` (ISO datetimes), `offset` / `limit`
   (max 100).
 - `GET /kassenstand/aktuell` — the last entry, `null` if the drawer has never been
@@ -162,7 +162,7 @@ settlement itself, so preview and booking cannot drift apart).
 ```json
 {
   "open": true,
-  "rechnungs_nr_von": 1, "rechnungs_nr_bis": 3,
+  "beleg_nr_von": 1, "beleg_nr_bis": 3,
   "sales": 3, "cash_sales": 3, "ec_sales": 0,
   "stornos": 0, "storno_summe": 0.0, "retouren_summe": 0.0,
   "mwst": [
@@ -174,7 +174,7 @@ settlement itself, so preview and booking cannot drift apart).
 }
 ```
 
-- The period is every receipt after the last settlement's `rechnungs_nr_bis`.
+- The period is every receipt after the last settlement's `beleg_nr_bis`.
   `open: false` with `null` ranges means there is nothing to settle yet.
 - `mwst_netto` / `mwst_betrag` come from the stored VAT rows of the receipts;
   `bar_brutto` is the gross sum of the **cash** (non-EC) receipt positions of that
@@ -195,8 +195,8 @@ All fields are optional:
 ```json
 {
   "zeitpunkt": "2026-10-31T20:00:00Z",
-  "rechnungs_nr_von": null,
-  "rechnungs_nr_bis": null,
+  "beleg_nr_von": null,
+  "beleg_nr_bis": null,
   "kassenstand_id": null,
   "z_kasse_id": null,
   "last_tse_sig_counter": null,
@@ -216,7 +216,7 @@ Response:
   "zeitpunkt": "2026-10-31T11:25:43.716139Z",
   "zeitpunkt_real": "2026-10-31T11:25:43.716139Z",
   "kassenstand_id": 4,
-  "rechnungs_nr_von": 1, "rechnungs_nr_bis": 3,
+  "beleg_nr_von": 1, "beleg_nr_bis": 3,
   "last_tse_sig_counter": null,
   "user_id": 1,
   "storno_summe": 0.0, "retouren_summe": 0.0,
@@ -224,7 +224,7 @@ Response:
 }
 ```
 
-- Without `rechnungs_nr_von/bis` the open period is settled; with both, a backdated
+- Without `beleg_nr_von/bis` the open period is settled; with both, a backdated
   explicit range (the month/year settlements covering it are deleted and become
   due again).
 - `kassenstand_id` defaults to the **latest** Kassenstand entry — which is why the
@@ -251,7 +251,7 @@ Response:
 ```json
 {
   "id": 1, "z_kasse_id": "1", "kassenstand_id": 4,
-  "rechnungs_nr_von": 1, "rechnungs_nr_bis": 3,
+  "beleg_nr_von": 1, "beleg_nr_bis": 3,
   "storno_summe": null, "retouren_summe": null, "mwst_nach_id": null,
   "mwst": [
     {"id": 1, "mwst_satz": 0.19, "mwst_netto": 42.02, "mwst_betrag": 7.98, "bar_brutto": 50.0}
@@ -300,5 +300,5 @@ itself (see above).
 - Cash balance writes are serialized per process (`KASSENSTAND_LOCK`) and by
   `SELECT ... FOR UPDATE` on MariaDB; run a single API worker if scripts and the
   POS write simultaneously.
-- `GET /kassenstand/` shows manual entries by default — use `?rechnungen=true` to
+- `GET /kassenstand/` shows manual entries by default — use `?belege=true` to
   see the sale entries of the ledger.

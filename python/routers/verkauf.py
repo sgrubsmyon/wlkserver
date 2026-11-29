@@ -2,7 +2,7 @@
 
 `POST /verkauf` delegates to `business.sale_workflow.create_sale`, which books the
 whole sale (positions, VAT, voucher, Anzahlung, Kassenstand) in one transaction.
-A storno exists only via `/{rechnungs_nr}/storno`, never by posting a receipt
+A storno exists only via `/{beleg_nr}/storno`, never by posting a receipt
 with `storno_von` set.
 """
 from datetime import datetime
@@ -81,22 +81,22 @@ def read_verkauf_uebersicht(
     `nur_heute` returns the sales after the last daily settlement (the ones
     that can still be stornoed); otherwise the ones already settled.
     """
-    last_bis = session.exec(select(func.max(AbrechnungTag.rechnungs_nr_bis))).one()
+    last_bis = session.exec(select(func.max(AbrechnungTag.beleg_nr_bis))).one()
     selection = select(Verkauf)
     if last_bis is None:
         if not nur_heute:
             return []
     elif nur_heute:
-        selection = selection.where(Verkauf.rechnungs_nr > last_bis)
+        selection = selection.where(Verkauf.beleg_nr > last_bis)
     else:
-        selection = selection.where(Verkauf.rechnungs_nr <= last_bis)
+        selection = selection.where(Verkauf.beleg_nr <= last_bis)
     if von is not None:
         selection = selection.where(Verkauf.verkaufsdatum >= von)
     if bis is not None:
         selection = selection.where(Verkauf.verkaufsdatum <= bis)
 
     verkaeufe = session.exec(
-        selection.order_by(Verkauf.verkaufsdatum.desc(), Verkauf.rechnungs_nr.desc())
+        selection.order_by(Verkauf.verkaufsdatum.desc(), Verkauf.beleg_nr.desc())
         .limit(limit)
     ).all()
 
@@ -109,7 +109,7 @@ def read_verkauf_uebersicht(
         }
         user = session.get(User, verkauf.user_id) if verkauf.user_id is not None else None
         result.append({
-            "rechnungs_nr": verkauf.rechnungs_nr,
+            "beleg_nr": verkauf.beleg_nr,
             "verkaufsdatum": verkauf.verkaufsdatum,
             "summe": round(sum(float(d.ges_preis or 0) for d in details), 2),
             "mwst_7": mwst.get(0.07, 0.0),
@@ -123,15 +123,15 @@ def read_verkauf_uebersicht(
     return result
 
 
-@router.get("/{rechnungs_nr}")
+@router.get("/{beleg_nr}")
 def read_single_verkauf(
-    rechnungs_nr: int,
+    beleg_nr: int,
     session: SessionDep,
     include_details: bool = True,
     include_mwst: bool = True,
 ) -> dict:
     """Read one receipt by number; 404 when it does not exist."""
-    v = session.get(Verkauf, rechnungs_nr)
+    v = session.get(Verkauf, beleg_nr)
     if not v:
         raise HTTPException(status_code=404, detail="Verkauf not found")
     result = verkauf_public(v, include_details=include_details, include_mwst=include_mwst)
@@ -148,10 +148,10 @@ def read_single_verkauf(
     return result
 
 
-@router.get("/{rechnungs_nr}/escpos")
-def read_verkauf_escpos(rechnungs_nr: int, session: SessionDep) -> Response:
+@router.get("/{beleg_nr}/escpos")
+def read_verkauf_escpos(beleg_nr: int, session: SessionDep) -> Response:
     """ESC/POS byte stream of the receipt, for the client's local print agent."""
-    v = session.get(Verkauf, rechnungs_nr)
+    v = session.get(Verkauf, beleg_nr)
     if not v:
         raise HTTPException(status_code=404, detail="Verkauf not found")
     return Response(
@@ -173,7 +173,7 @@ def create_verkauf(verkauf: VerkaufCreate, session: SessionDep, _user: User = De
     new_v, change, ec_warning = create_sale(
         session, verkauf, user_id=getattr(_user, "user_id", None)
     )
-    result = read_single_verkauf(new_v.rechnungs_nr, session)
+    result = read_single_verkauf(new_v.beleg_nr, session)
     result["ec_warning"] = ec_warning
     result["change"] = float(change) if change is not None else None
     return result
@@ -182,8 +182,8 @@ def create_verkauf(verkauf: VerkaufCreate, session: SessionDep, _user: User = De
 # --- Storno endpoint ---
 
 
-@router.post("/{rechnungs_nr}/storno", response_model=dict)
-def storno_verkauf(rechnungs_nr: int, session: SessionDep, cash_refund: bool = True, _user: User = Depends(require_user)):
+@router.post("/{beleg_nr}/storno", response_model=dict)
+def storno_verkauf(beleg_nr: int, session: SessionDep, cash_refund: bool = True, _user: User = Depends(require_user)):
     """Storno a receipt that is not yet part of a completed Tagesabschluss.
 
     The shop can only refund in cash, so `cash_refund` defaults to true (see
@@ -191,17 +191,17 @@ def storno_verkauf(rechnungs_nr: int, session: SessionDep, cash_refund: bool = T
     """
     storno = storno_sale(
         session,
-        rechnungs_nr,
+        beleg_nr,
         user_id=getattr(_user, "user_id", None),
         cash_refund=cash_refund,
     )
-    return read_single_verkauf(storno.rechnungs_nr, session)
+    return read_single_verkauf(storno.beleg_nr, session)
 
 
-@router.post("/{rechnungs_nr}/online-quittung")
-def show_online_quittung(rechnungs_nr: int, session: SessionDep):
+@router.post("/{beleg_nr}/online-quittung")
+def show_online_quittung(beleg_nr: int, session: SessionDep):
     """Point the local QR display at this receipt, regenerating it if expired."""
-    v = session.get(Verkauf, rechnungs_nr)
+    v = session.get(Verkauf, beleg_nr)
     if not v:
         raise HTTPException(status_code=404, detail="Verkauf not found")
     settings = config.receipt_pdf_settings()
@@ -210,9 +210,9 @@ def show_online_quittung(rechnungs_nr: int, session: SessionDep):
             status_code=503,
             detail="Online-Quittung ist nicht konfiguriert (FTPS fehlt).",
         )
-    row = ensure_receipt_token(session, rechnungs_nr, settings["retention_days"])
+    row = ensure_receipt_token(session, beleg_nr, settings["retention_days"])
     return {
-        "rechnungs_nr": row.rechnungs_nr,
+        "beleg_nr": row.beleg_nr,
         "token": row.token,
         "status": "ready" if row.uploaded_at and row.public_url else "pending",
     }
@@ -221,23 +221,23 @@ def show_online_quittung(rechnungs_nr: int, session: SessionDep):
 # --- VerkaufMwst subroutes ---
 
 
-# @router.get("/{rechnungs_nr}/mwst")
-# def read_verkauf_mwst(rechnungs_nr: int, session: SessionDep) -> List[VerkaufMwstPublic]:
-#     v = session.get(Verkauf, rechnungs_nr)
+# @router.get("/{beleg_nr}/mwst")
+# def read_verkauf_mwst(beleg_nr: int, session: SessionDep) -> List[VerkaufMwstPublic]:
+#     v = session.get(Verkauf, beleg_nr)
 #     if not v:
 #         raise HTTPException(status_code=404, detail="Verkauf not found")
 #     return [VerkaufMwstPublic.model_validate(m) for m in (v.verkauf_mwst or [])]
 
 
-# @router.post("/{rechnungs_nr}/mwst", response_model=List[VerkaufMwstPublic])
-# def create_verkauf_mwst(rechnungs_nr: int, mwst: List[VerkaufMwstCreate], session: SessionDep):
-#     v = session.get(Verkauf, rechnungs_nr)
+# @router.post("/{beleg_nr}/mwst", response_model=List[VerkaufMwstPublic])
+# def create_verkauf_mwst(beleg_nr: int, mwst: List[VerkaufMwstCreate], session: SessionDep):
+#     v = session.get(Verkauf, beleg_nr)
 #     if not v:
 #         raise HTTPException(status_code=404, detail="Verkauf not found")
 #     created = []
 #     for m in mwst:
 #         m_obj = VerkaufMwst.model_validate(m)
-#         m_obj.rechnungs_nr = rechnungs_nr
+#         m_obj.beleg_nr = beleg_nr
 #         session.add(m_obj)
 #         created.append(m_obj)
 #     session.commit()
@@ -246,11 +246,11 @@ def show_online_quittung(rechnungs_nr: int, session: SessionDep):
 #     return [VerkaufMwstPublic.model_validate(c) for c in created]
 
 
-## @router.delete("/{rechnungs_nr}/mwst/{mwst_satz}")
-## def delete_verkauf_mwst(rechnungs_nr: int, mwst_satz: float, session: SessionDep):
-##     key = (rechnungs_nr, mwst_satz)
+## @router.delete("/{beleg_nr}/mwst/{mwst_satz}")
+## def delete_verkauf_mwst(beleg_nr: int, mwst_satz: float, session: SessionDep):
+##     key = (beleg_nr, mwst_satz)
 ##     stmt = select(VerkaufMwst).where(
-##         VerkaufMwst.rechnungs_nr == rechnungs_nr,
+##         VerkaufMwst.beleg_nr == beleg_nr,
 ##         VerkaufMwst.mwst_satz == mwst_satz,
 ##     )
 ##     row = session.exec(stmt).one_or_none()
@@ -264,9 +264,9 @@ def show_online_quittung(rechnungs_nr: int, session: SessionDep):
 # --- VerkaufDetails subroutes ---
 
 
-# @router.get("/{rechnungs_nr}/details")
-# def read_verkauf_details(rechnungs_nr: int, session: SessionDep) -> List[dict]:
-#     v = session.get(Verkauf, rechnungs_nr)
+# @router.get("/{beleg_nr}/details")
+# def read_verkauf_details(beleg_nr: int, session: SessionDep) -> List[dict]:
+#     v = session.get(Verkauf, beleg_nr)
 #     if not v:
 #         raise HTTPException(status_code=404, detail="Verkauf not found")
 #     out = []
@@ -280,16 +280,16 @@ def show_online_quittung(rechnungs_nr: int, session: SessionDep):
 #     return out
 
 
-# @router.post("/{rechnungs_nr}/details", response_model=VerkaufDetailsPublic)
-# def create_verkauf_detail(rechnungs_nr: int, detail: VerkaufDetailsCreate, session: SessionDep):
-#     v = session.get(Verkauf, rechnungs_nr)
+# @router.post("/{beleg_nr}/details", response_model=VerkaufDetailsPublic)
+# def create_verkauf_detail(beleg_nr: int, detail: VerkaufDetailsCreate, session: SessionDep):
+#     v = session.get(Verkauf, beleg_nr)
 #     if not v:
 #         raise HTTPException(status_code=404, detail="Verkauf not found")
 #     d = VerkaufDetails.model_validate(detail)
 #     d.vd_id = None
-#     d.rechnungs_nr = rechnungs_nr
+#     d.beleg_nr = beleg_nr
 #     if d.position is None:
-#         q = select(VerkaufDetails).where(VerkaufDetails.rechnungs_nr == rechnungs_nr)
+#         q = select(VerkaufDetails).where(VerkaufDetails.beleg_nr == beleg_nr)
 #         existing = session.exec(q).all()
 #         d.position = (max((e.position or 0) for e in existing) + 1) if existing else 1
 #     session.add(d)
@@ -304,20 +304,20 @@ def show_online_quittung(rechnungs_nr: int, session: SessionDep):
 #     return d_out
 
 
-## @router.delete("/{rechnungs_nr}/details/{vd_id}")
-## def delete_verkauf_detail(rechnungs_nr: int, vd_id: int, session: SessionDep):
+## @router.delete("/{beleg_nr}/details/{vd_id}")
+## def delete_verkauf_detail(beleg_nr: int, vd_id: int, session: SessionDep):
 ##     d = session.get(VerkaufDetails, vd_id)
-##     if not d or d.rechnungs_nr != rechnungs_nr:
+##     if not d or d.beleg_nr != beleg_nr:
 ##         raise HTTPException(status_code=404, detail="VerkaufDetails not found")
 ##     session.delete(d)
 ##     session.commit()
 ##     return {"message": "VerkaufDetails deleted"}
 
 
-## @router.patch("/{rechnungs_nr}/details/{vd_id}", response_model=VerkaufDetailsPublic)
-## def update_verkauf_detail(rechnungs_nr: int, vd_id: int, detail: VerkaufDetailsCreate, session: SessionDep):
+## @router.patch("/{beleg_nr}/details/{vd_id}", response_model=VerkaufDetailsPublic)
+## def update_verkauf_detail(beleg_nr: int, vd_id: int, detail: VerkaufDetailsCreate, session: SessionDep):
 ##     d = session.get(VerkaufDetails, vd_id)
-##     if not d or d.rechnungs_nr != rechnungs_nr:
+##     if not d or d.beleg_nr != beleg_nr:
 ##         raise HTTPException(status_code=404, detail="VerkaufDetails not found")
 ##     data = detail.model_dump(exclude_unset=True)
 ##     for k, v in data.items():

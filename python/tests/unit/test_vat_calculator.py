@@ -5,7 +5,7 @@ import pytest
 from python.business.vat_calculator import (
     VATCalculator,
     _to_decimal,
-    calculate_mwst_values_in_rechnung,
+    calculate_mwst_values_in_beleg,
     calculate_netto,
     calculate_total,
     calculate_vat,
@@ -116,9 +116,9 @@ def test_calculate_total_skips_object_with_none_attributes():
 
 # ------------------------------------------------------------ receipt values
 
-def test_calculate_mwst_values_in_rechnung():
+def test_calculate_mwst_values_in_beleg():
     items = [{"ges_preis": 119.0, "mwst_satz": 0.19}]
-    res = calculate_mwst_values_in_rechnung(items)
+    res = calculate_mwst_values_in_beleg(items)
     assert Decimal("0.19") in res
     netto, betrag, brutto = res[Decimal("0.19")]
     assert netto == Decimal("100.00")
@@ -132,19 +132,19 @@ def test_calculate_mwst_values_aggregates_and_sorts_by_rate():
         {"ges_preis": 119.0, "mwst_satz": 0.19},
         {"ges_preis": 119.0, "mwst_satz": 0.19},
     ]
-    res = calculate_mwst_values_in_rechnung(items)
+    res = calculate_mwst_values_in_beleg(items)
     assert list(res.keys()) == [Decimal("0.07"), Decimal("0.19")]
     assert res[Decimal("0.07")] == [Decimal("100.00"), Decimal("7.00"), Decimal("107.00")]
     assert res[Decimal("0.19")] == [Decimal("200.00"), Decimal("38.00"), Decimal("238.00")]
 
 
 def test_calculate_mwst_values_books_missing_rate_as_zero():
-    res = calculate_mwst_values_in_rechnung([{"ges_preis": 50.0}])
+    res = calculate_mwst_values_in_beleg([{"ges_preis": 50.0}])
     assert res[Decimal("0")] == [Decimal("50.00"), Decimal("0.00"), Decimal("50.00")]
 
 
 def test_calculate_mwst_values_ignores_items_without_price():
-    res = calculate_mwst_values_in_rechnung([{"mwst_satz": 0.19}, None])
+    res = calculate_mwst_values_in_beleg([{"mwst_satz": 0.19}, None])
     assert res == {}
 
 
@@ -153,7 +153,7 @@ def test_calculate_mwst_values_with_storno_items():
         {"ges_preis": 119.0, "mwst_satz": 0.19},
         {"ges_preis": -119.0, "mwst_satz": 0.19},
     ]
-    res = calculate_mwst_values_in_rechnung(items)
+    res = calculate_mwst_values_in_beleg(items)
     assert res[Decimal("0.19")] == [Decimal("0.00"), Decimal("0.00"), Decimal("0.00")]
 
 
@@ -182,8 +182,8 @@ def test_vertical_rounding_uses_rate_total():
         {"ges_preis": "0.03", "mwst_satz": 0.20},
         {"ges_preis": "0.03", "mwst_satz": 0.20},
     ]
-    horizontal = calculate_mwst_values_in_rechnung(items, method="horizontal")
-    vertical = calculate_mwst_values_in_rechnung(items, method="vertical")
+    horizontal = calculate_mwst_values_in_beleg(items, method="horizontal")
+    vertical = calculate_mwst_values_in_beleg(items, method="vertical")
     assert horizontal[Decimal("0.20")] == [Decimal("0.04"), Decimal("0.02"), Decimal("0.06")]
     assert vertical[Decimal("0.20")] == [Decimal("0.05"), Decimal("0.01"), Decimal("0.06")]
 
@@ -191,7 +191,7 @@ def test_vertical_rounding_uses_rate_total():
 def test_rounding_method_from_env_is_used(monkeypatch):
     monkeypatch.setenv("VAT_ROUNDING_METHOD", "vertical")
     items = [{"ges_preis": "0.03", "mwst_satz": 0.20}, {"ges_preis": "0.03", "mwst_satz": 0.20}]
-    res = calculate_mwst_values_in_rechnung(items)
+    res = calculate_mwst_values_in_beleg(items)
     assert res[Decimal("0.20")][1] == Decimal("0.01")
 
     by_id = get_all_current_mwst_values_by_id({1: Decimal("0.20")}, items=items)
@@ -201,7 +201,7 @@ def test_rounding_method_from_env_is_used(monkeypatch):
 def test_explicit_method_overrides_env(monkeypatch):
     monkeypatch.setenv("VAT_ROUNDING_METHOD", "vertical")
     items = [{"ges_preis": "0.03", "mwst_satz": 0.20}, {"ges_preis": "0.03", "mwst_satz": 0.20}]
-    res = calculate_mwst_values_in_rechnung(items, method="horizontal")
+    res = calculate_mwst_values_in_beleg(items, method="horizontal")
     assert res[Decimal("0.20")][1] == Decimal("0.02")
 
 
@@ -252,7 +252,7 @@ def test_vat_calculator_class_delegates():
     assert calc.calculate_vat("119.00", "0.19") == Decimal("19.00")
     assert VATCalculator.calculateVAT(Decimal("119.00"), Decimal("0.19")) == Decimal("19.00")
 
-    values = calc.calculate_mwst_values_in_rechnung([{"ges_preis": 119.0, "mwst_satz": 0.19}])
+    values = calc.calculate_mwst_values_in_beleg([{"ges_preis": 119.0, "mwst_satz": 0.19}])
     assert values[Decimal("0.19")][1] == Decimal("19.00")
 
     by_id = calc.get_all_current_mwst_values_by_id(

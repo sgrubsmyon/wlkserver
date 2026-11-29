@@ -240,9 +240,9 @@ def _storno_sums(session, settlement) -> list[tuple[float, Decimal]]:
     storno_von = select(Verkauf.storno_von).where(Verkauf.storno_von.is_not(None))
     rows = session.exec(
         select(VerkaufMwst).where(
-            VerkaufMwst.rechnungs_nr.in_(storno_von),
-            VerkaufMwst.rechnungs_nr >= settlement.rechnungs_nr_von,
-            VerkaufMwst.rechnungs_nr <= settlement.rechnungs_nr_bis,
+            VerkaufMwst.beleg_nr.in_(storno_von),
+            VerkaufMwst.beleg_nr >= settlement.beleg_nr_von,
+            VerkaufMwst.beleg_nr <= settlement.beleg_nr_bis,
         )
     ).all()
     sums: dict[Decimal, Decimal] = {}
@@ -256,14 +256,14 @@ def _retoure_sums(session, settlement) -> list[tuple[float, Decimal]]:
     """Gross sums of returned goods (negative positions, no discount/voucher/Pfand)."""
     details = session.exec(
         select(VerkaufDetails).where(
-            VerkaufDetails.rechnungs_nr >= settlement.rechnungs_nr_von,
-            VerkaufDetails.rechnungs_nr <= settlement.rechnungs_nr_bis,
+            VerkaufDetails.beleg_nr >= settlement.beleg_nr_von,
+            VerkaufDetails.beleg_nr <= settlement.beleg_nr_bis,
             VerkaufDetails.stueckzahl < 0,
         )
     ).all()
     sums: dict[Decimal, Decimal] = {}
     for detail in details:
-        sale = session.get(Verkauf, detail.rechnungs_nr)
+        sale = session.get(Verkauf, detail.beleg_nr)
         if sale is None or sale.storno_von is not None:
             continue
         artikel = session.get(Artikel, detail.artikel_id) if detail.artikel_id else None

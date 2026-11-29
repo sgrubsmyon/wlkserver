@@ -115,13 +115,13 @@ def _seed_export(session, monkeypatch):
     ]
     for position, stueckzahl, preis, satz, artikel_id in positions:
         session.add(VerkaufDetails(
-            rechnungs_nr=sale.rechnungs_nr, position=position, stueckzahl=stueckzahl,
+            beleg_nr=sale.beleg_nr, position=position, stueckzahl=stueckzahl,
             ges_preis=preis, mwst_satz=satz, artikel_id=artikel_id,
         ))
     session.add_all([
-        VerkaufMwst(rechnungs_nr=sale.rechnungs_nr, mwst_satz=0.19,
+        VerkaufMwst(beleg_nr=sale.beleg_nr, mwst_satz=0.19,
                     mwst_netto=17.65, mwst_betrag=3.35),
-        VerkaufMwst(rechnungs_nr=sale.rechnungs_nr, mwst_satz=0.0,
+        VerkaufMwst(beleg_nr=sale.beleg_nr, mwst_satz=0.0,
                     mwst_netto=5.0, mwst_betrag=0.0),
     ])
     session.commit()
@@ -132,8 +132,8 @@ def _seed_export(session, monkeypatch):
         zeitpunkt=datetime(2026, 10, 27, 18, 0),
         zeitpunkt_real=datetime(2026, 10, 27, 18, 0),
         kassenstand_id=None,
-        rechnungs_nr_von=sale.rechnungs_nr,
-        rechnungs_nr_bis=sale.rechnungs_nr,
+        beleg_nr_von=sale.beleg_nr,
+        beleg_nr_bis=sale.beleg_nr,
     )
     session.add(previous)
     session.commit()
@@ -143,8 +143,8 @@ def _seed_export(session, monkeypatch):
         zeitpunkt=datetime(2026, 10, 28, 18, 0),
         zeitpunkt_real=datetime(2026, 10, 28, 18, 0),
         kassenstand_id=opening.kassenstand_id,
-        rechnungs_nr_von=sale.rechnungs_nr,
-        rechnungs_nr_bis=sale.rechnungs_nr,
+        beleg_nr_von=sale.beleg_nr,
+        beleg_nr_bis=sale.beleg_nr,
     )
     session.add(tag)
     session.commit()
@@ -158,20 +158,20 @@ def _seed_export(session, monkeypatch):
         AbrechnungTagTse(id=tag.id, tse_id=7, tse_serial="SER-1",
                          tse_sig_algo="ecdsa-plain-SHA256", tse_pd_encoding="UTF-8"),
         TSETransaction(
-            rechnungs_nr=sale.rechnungs_nr, transaction_number=42,
+            beleg_nr=sale.beleg_nr, transaction_number=42,
             transaction_start="2026-10-28T12:00:00.000+01:00",
             transaction_end="2026-10-28T12:00:01.000+01:00",
             process_type="Kassenbeleg-V1", signature_counter=5,
             signature_base64="c2ln", process_data="pd",
         ),
         TSETransaction(
-            rechnungs_nr=sale.rechnungs_nr, transaction_number=41,
+            beleg_nr=sale.beleg_nr, transaction_number=41,
             transaction_start="2026-10-27T12:00:00.000+01:00",
             process_type="Kassenbeleg-V1", signature_counter=4,
         ),
         # Training receipts are signed on the TSE too, but never exported.
         TSETransaction(
-            rechnungs_nr=sale.rechnungs_nr, transaction_number=43,
+            beleg_nr=sale.beleg_nr, transaction_number=43,
             training=True,
             transaction_start="2026-10-28T13:00:00.000+01:00",
             process_type="Kassenbeleg-V1", signature_counter=6,
@@ -265,7 +265,7 @@ def test_tse_files(session, monkeypatch):
 
     transactions = _rows(files["transactions_tse.csv"])
     assert len(transactions) == 1
-    assert transactions[0]["BON_ID"] == str(sale.rechnungs_nr)
+    assert transactions[0]["BON_ID"] == str(sale.beleg_nr)
     assert transactions[0]["TSE_TANR"] == "42"
     assert transactions[0]["TSE_ID"] == "7"
     assert transactions[0]["TSE_TA_SIG"] == "c2ln"

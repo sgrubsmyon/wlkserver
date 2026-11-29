@@ -19,8 +19,8 @@ def latest_kassenstand(session: Session, for_update: bool = False) -> Kassenstan
 def open_receipt_range(session: Session, after_nr: int) -> tuple[int, int] | None:
     """First and last receipt number greater than `after_nr` (None when empty)."""
     first, last = session.exec(
-        select(func.min(Verkauf.rechnungs_nr), func.max(Verkauf.rechnungs_nr)).where(
-            Verkauf.rechnungs_nr > after_nr
+        select(func.min(Verkauf.beleg_nr), func.max(Verkauf.beleg_nr)).where(
+            Verkauf.beleg_nr > after_nr
         )
     ).one()
     if first is None:
@@ -32,7 +32,7 @@ def sales_between(session: Session, von_nr: int, bis_nr: int) -> list[Verkauf]:
     """Receipts of a receipt-number range."""
     return session.exec(
         select(Verkauf).where(
-            Verkauf.rechnungs_nr >= von_nr, Verkauf.rechnungs_nr <= bis_nr
+            Verkauf.beleg_nr >= von_nr, Verkauf.beleg_nr <= bis_nr
         )
     ).all()
 
@@ -49,8 +49,8 @@ def voucher_rows(session: Session, gutschein_nr: int, for_update: bool = False) 
     return session.exec(selection).all()
 
 
-def storno_of(session: Session, rechnungs_nr: int) -> Verkauf | None:
-    """The storno receipt that reverses `rechnungs_nr`, if one exists."""
+def storno_of(session: Session, beleg_nr: int) -> Verkauf | None:
+    """The storno receipt that reverses `beleg_nr`, if one exists."""
     return session.exec(
-        select(Verkauf).where(Verkauf.storno_von == rechnungs_nr)
+        select(Verkauf).where(Verkauf.storno_von == beleg_nr)
     ).first()

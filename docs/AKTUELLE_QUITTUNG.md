@@ -1,7 +1,7 @@
 # Aktuelle Quittung (phone at the counter)
 
 `/aktuelle-quittung` is a small, unauthenticated page that shows the receipt
-currently selected for the customer: invoice number, total, sale date/time and
+currently selected for the customer: receipt number, total, sale date/time and
 a QR code pointing to the public PDF. It polls every 3 seconds, so a new sale
 appears without reloading the page.
 
@@ -83,7 +83,7 @@ drucken"**:
 
 ```sh
 curl -s http://127.0.0.1:8000/aktuelle-quittung/status
-# {"status":"ready", "rechnungs_nr":..., "summe":..., "verkaufsdatum":...}
+# {"status":"ready", "beleg_nr":..., "summe":..., "verkaufsdatum":...}
 
 curl -s -o /tmp/qr.svg \
   "http://127.0.0.1:8000/aktuelle-quittung/qr.svg?token=<token>"

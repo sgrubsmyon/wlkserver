@@ -44,7 +44,7 @@ deliberately fixes a Java bug, the reasoning is in
 1. Close the Java POS on every till. Do not create sales or settlements from
    then on.
 2. Note the state you must continue from:
-   - last `rechnungs_nr`, last `kassenstand_id`, last settlement
+   - last `beleg_nr`, last `kassenstand_id`, last settlement
      (`abrechnung_tag`), open `anzahlung` rows, outstanding `gutschein` balances;
    - the current TSE transaction number and signature counter
      (`GET /tse/status` later, or the Java TSE dialog now).

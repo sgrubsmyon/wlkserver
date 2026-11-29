@@ -132,7 +132,7 @@ def upload_pending(session: Session, settings: dict | None = None, limit: int = 
     uploaded = failed = 0
     try:
         for row in rows:
-            verkauf = session.get(Verkauf, row.rechnungs_nr)
+            verkauf = session.get(Verkauf, row.beleg_nr)
             if verkauf is None:
                 row.error = "Verkauf not found"
                 session.add(row)
@@ -146,7 +146,7 @@ def upload_pending(session: Session, settings: dict | None = None, limit: int = 
                 row.error = str(exc)[:1000]
                 session.add(row)
                 session.commit()
-                logger.warning("Receipt %s upload failed: %s", row.rechnungs_nr, exc)
+                logger.warning("Receipt %s upload failed: %s", row.beleg_nr, exc)
                 failed += 1
                 continue
             row.uploaded_at = datetime.now(timezone.utc)

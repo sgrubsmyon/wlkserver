@@ -1,9 +1,9 @@
 [
   {
-    "comment": "Try to recreate rechnungs_nr 57874, the most complicated verkauf ever!",
-    "comparison_query1": "SELECT * FROM verkauf WHERE rechnungs_nr = 57874;",
-    "comparison_query2": "SELECT * FROM verkauf_mwst WHERE rechnungs_nr = 57874;",
-    "comparison_query3": "SELECT * FROM verkauf_details WHERE rechnungs_nr = 57874;"
+    "comment": "Try to recreate beleg_nr 57874, the most complicated verkauf ever!",
+    "comparison_query1": "SELECT * FROM verkauf WHERE beleg_nr = 57874;",
+    "comparison_query2": "SELECT * FROM verkauf_mwst WHERE beleg_nr = 57874;",
+    "comparison_query3": "SELECT * FROM verkauf_details WHERE beleg_nr = 57874;"
   },
   {
     "verkaufsdatum": "2026-03-26 23:35:56",

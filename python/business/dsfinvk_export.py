@@ -48,7 +48,7 @@ logger = logging.getLogger(__name__)
 ASSETS = Path(__file__).resolve().parents[1] / "assets" / "dsfinvk"
 
 CENT = Decimal("0.01")
-RABATT_NRS = {SPECIAL_ARTIKEL["rabatt"], SPECIAL_ARTIKEL["rechnung_rabatt"]}
+RABATT_NRS = {SPECIAL_ARTIKEL["rabatt"], SPECIAL_ARTIKEL["beleg_rabatt"]}
 AUFSCHLAG_NR = SPECIAL_ARTIKEL["preisanpassung"]
 GUTSCHEIN_KAUF_NR = "GUTSCHEIN"
 GUTSCHEIN_EINLOESUNG_NR = SPECIAL_ARTIKEL["gutschein_einloesung"]
@@ -236,7 +236,7 @@ def _sorted_totals(totals: dict, mwst_by_rate: dict):
 def _opening_balance(session: Session, previous: AbrechnungTag | None) -> Decimal:
     """First manual cash-in after the previous settlement (Java "Anfangsbestand")."""
     selection = select(Kassenstand).where(
-        Kassenstand.rechnungs_nr.is_(None),
+        Kassenstand.beleg_nr.is_(None),
         Kassenstand.manuell == True,  # noqa: E712 - SQL expression
         Kassenstand.entnahme == False,  # noqa: E712
     )
@@ -328,8 +328,8 @@ def build_dsfinvk_files(session: Session, abrechnung_tag_id: int) -> dict[str, b
         **zvalues,
         "Z_BUCHUNGSTAG": at.zeitpunkt.date().isoformat(),
         "TAXONOMIE_VERSION": cfg["TAXONOMIE_VERSION"],
-        "Z_START_ID": str(at.rechnungs_nr_von),
-        "Z_ENDE_ID": str(at.rechnungs_nr_bis),
+        "Z_START_ID": str(at.beleg_nr_von),
+        "Z_ENDE_ID": str(at.beleg_nr_bis),
         "NAME": cfg["NAME"],
         "STRASSE": cfg["STRASSE"],
         "PLZ": cfg["PLZ"],
@@ -377,7 +377,7 @@ def build_dsfinvk_files(session: Session, abrechnung_tag_id: int) -> dict[str, b
         zero_rate.dsfinvk_ust_schluessel if zero_rate is not None else None,
     ))
 
-    sales = sales_between(session, at.rechnungs_nr_von, at.rechnungs_nr_bis)
+    sales = sales_between(session, at.beleg_nr_von, at.beleg_nr_bis)
 
     umsatz: dict[Decimal, list[Decimal]] = {}
     for sale in sales:
@@ -438,7 +438,7 @@ def build_dsfinvk_files(session: Session, abrechnung_tag_id: int) -> dict[str, b
             "Z_KASSE_ID": zvalues["Z_KASSE_ID"],
             "Z_ERSTELLUNG": zvalues["Z_ERSTELLUNG"],
             "Z_NR": zvalues["Z_NR"],
-            "BON_ID": tx.rechnungs_nr,
+            "BON_ID": tx.beleg_nr,
             "TSE_ID": tse.get("TSE_ID"),
             "TSE_TANR": tx.transaction_number,
             "TSE_TA_START": tx.transaction_start,

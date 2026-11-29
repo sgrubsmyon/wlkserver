@@ -30,7 +30,7 @@ def test_verkauf_verkaufsdatum_is_utc_aware(session):
     assert v.verkaufsdatum.utcoffset() == timedelta(0)
 
     # round-trip through the database preserves tzinfo
-    v2 = session.get(Verkauf, v.rechnungs_nr)
+    v2 = session.get(Verkauf, v.beleg_nr)
     assert v2.verkaufsdatum.tzinfo is not None
     assert v2.verkaufsdatum.utcoffset() == timedelta(0)
 
@@ -42,7 +42,7 @@ def test_verkauf_stores_utc_value_unchanged(session):
     session.commit()
     session.refresh(v)
 
-    v2 = session.get(Verkauf, v.rechnungs_nr)
+    v2 = session.get(Verkauf, v.beleg_nr)
     assert v2.verkaufsdatum == dt
     assert v2.verkaufsdatum.utcoffset() == timedelta(0)
 

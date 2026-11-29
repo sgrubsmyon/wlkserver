@@ -137,7 +137,7 @@ def calculate_total(items):
     return total.quantize(CENT, rounding=ROUND_HALF_UP)
 
 
-def calculate_mwst_values_in_rechnung(items=None, method=None):
+def calculate_mwst_values_in_beleg(items=None, method=None):
     """Aggregate netto/VAT/gross per VAT rate for one receipt.
 
     Mirrors Java `RechnungsGrundlage.calculateMwStValuesInRechnung`, but the
@@ -183,9 +183,9 @@ def calculate_mwst_values_in_rechnung(items=None, method=None):
     return result
 
 
-calculateMwStValuesInRechnung = calculate_mwst_values_in_rechnung
-calculate_mwst_values = calculate_mwst_values_in_rechnung
-calculateMwstValuesInRechnung = calculate_mwst_values_in_rechnung
+calculateMwStValuesInBeleg = calculate_mwst_values_in_beleg
+calculate_mwst_values = calculate_mwst_values_in_beleg
+calculateMwstValuesInBeleg = calculate_mwst_values_in_beleg
 
 
 def get_all_current_mwst_values_by_id(mwst_rates, mwst_values=None, items=None, method=None):
@@ -193,10 +193,10 @@ def get_all_current_mwst_values_by_id(mwst_rates, mwst_values=None, items=None, 
 
     Mirrors Java `getAllCurrentMwstValuesByID()`. Rates are matched
     numerically, so a DB rate like `0.19000` also matches `0.19`. `method`
-    is passed through to `calculate_mwst_values_in_rechnung`.
+    is passed through to `calculate_mwst_values_in_beleg`.
     """
     if mwst_values is None:
-        mwst_values = calculate_mwst_values_in_rechnung(items or [], method=method)
+        mwst_values = calculate_mwst_values_in_beleg(items or [], method=method)
     by_rate = {}
     for rate, values in (mwst_values or {}).items():
         rate_decimal = _to_decimal(rate)
@@ -222,10 +222,10 @@ class VATCalculator:
     calculateVAT = calculate_vat
 
     @staticmethod
-    def calculate_mwst_values_in_rechnung(items=None, method=None):
+    def calculate_mwst_values_in_beleg(items=None, method=None):
         """Net/VAT/gross per rate for a receipt (see the module function)."""
-        return calculate_mwst_values_in_rechnung(items, method=method)
-    calculateMwStValuesInRechnung = calculate_mwst_values_in_rechnung
+        return calculate_mwst_values_in_beleg(items, method=method)
+    calculateMwStValuesInBeleg = calculate_mwst_values_in_beleg
 
     @staticmethod
     def get_all_current_mwst_values_by_id(mwst_rates, mwst_values=None, items=None, method=None):
@@ -238,8 +238,8 @@ class VATCalculator:
 
 __all__ = [
     "calculate_vat", "calculateVAT", "calculate_netto", "calculate_total",
-    "calculate_mwst_values_in_rechnung", "calculateMwStValuesInRechnung",
-    "calculate_mwst_values", "calculateMwstValuesInRechnung",
+    "calculate_mwst_values_in_beleg", "calculateMwStValuesInBeleg",
+    "calculate_mwst_values", "calculateMwstValuesInBeleg",
     "get_all_current_mwst_values_by_id", "getAllCurrentMwstValuesByID",
     "VATCalculator", "vat_rounding_method", "VAT_ROUNDING_METHODS",
     "HORIZONTAL", "VERTICAL", "_to_decimal",

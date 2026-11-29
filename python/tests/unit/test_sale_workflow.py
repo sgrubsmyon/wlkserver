@@ -122,7 +122,7 @@ def test_prepare_detail_from_verkaufdetailscreate(session):
     artikel = _seed_artikel(session, mwst_satz=0.19, vk_preis=10.0)
     d = VerkaufDetailsCreate(
         artikel_id=artikel.artikel_id, stueckzahl=2,
-        mwst_satz=None, ges_preis=None, rechnungs_nr=1,
+        mwst_satz=None, ges_preis=None, beleg_nr=1,
     )
     vd = prepare_detail(session, d)
     assert vd.mwst_satz == 0.19
@@ -132,8 +132,8 @@ def test_prepare_detail_from_verkaufdetailscreate(session):
 
 def test_calculate_mwst_summary(session):
     details = [
-        VerkaufDetails(ges_preis=119.00, mwst_satz=0.19, rechnungs_nr=1, position=1, stueckzahl=1),
-        VerkaufDetails(ges_preis=119.00, mwst_satz=0.19, rechnungs_nr=1, position=2, stueckzahl=1),
+        VerkaufDetails(ges_preis=119.00, mwst_satz=0.19, beleg_nr=1, position=1, stueckzahl=1),
+        VerkaufDetails(ges_preis=119.00, mwst_satz=0.19, beleg_nr=1, position=2, stueckzahl=1),
     ]
     summary = calculate_mwst_summary(details)
     rate = Decimal("0.19")
@@ -147,8 +147,8 @@ def test_calculate_mwst_summary_horizontal_vs_vertical(session, monkeypatch):
     # two positions of 0.03 at 20 %: horizontal rounds each line (0.01 + 0.01),
     # vertical rounds the rate total (0.06 -> 0.01)
     details = [
-        VerkaufDetails(ges_preis=0.03, mwst_satz=0.20, rechnungs_nr=1, position=1, stueckzahl=1),
-        VerkaufDetails(ges_preis=0.03, mwst_satz=0.20, rechnungs_nr=1, position=2, stueckzahl=1),
+        VerkaufDetails(ges_preis=0.03, mwst_satz=0.20, beleg_nr=1, position=1, stueckzahl=1),
+        VerkaufDetails(ges_preis=0.03, mwst_satz=0.20, beleg_nr=1, position=2, stueckzahl=1),
     ]
     monkeypatch.setenv("VAT_ROUNDING_METHOD", "horizontal")
     assert calculate_mwst_summary(details)[Decimal("0.20")]["mwst_betrag"] == Decimal("0.02")
@@ -483,7 +483,7 @@ def test_router_receipt_discount_one_line_per_vat_rate(session):
     _seed_artikel(session, artikel_nr="RABATT2", vk_preis=None)
 
     payload = VerkaufCreate(
-        rechnung_rabatt_relativ=0.10,
+        beleg_rabatt_relativ=0.10,
         verkauf_details=[
             {"artikel_id": a.artikel_id, "stueckzahl": 1},
             {"artikel_id": b.artikel_id, "stueckzahl": 1},
@@ -553,7 +553,7 @@ def test_router_creates_anzahlung_with_vat_split(session):
 
     anzahlungen = session.exec(select(Anzahlung)).all()
     assert len(anzahlungen) == 1
-    assert anzahlungen[0].anzahlung_in_rech_nr == result["rechnungs_nr"]
+    assert anzahlungen[0].anzahlung_in_beleg_nr == result["beleg_nr"]
     details = session.exec(select(AnzahlungDetails).order_by(AnzahlungDetails.ad_id)).all()
     assert [(d.vd_id, d.ges_preis) for d in details] == [
         (goods[0].vd_id, 10.0), (goods[1].vd_id, 20.0),
@@ -581,7 +581,7 @@ def test_router_resolves_anzahlung_in_normal_sale(session):
     ), session, None)
 
     result = router_create_verkauf(VerkaufCreate(
-        anzahlung_aufloesen_nr=deposit["rechnungs_nr"],
+        anzahlung_aufloesen_nr=deposit["beleg_nr"],
         verkauf_details=[{"artikel_id": c.artikel_id, "stueckzahl": 1}],
     ), session, None)
     rows = sorted(result["verkauf_details"], key=lambda d: d.vd_id)
@@ -594,12 +594,12 @@ def test_router_resolves_anzahlung_in_normal_sale(session):
 
     anzahlungen = session.exec(select(Anzahlung).order_by(Anzahlung.anzahlung_id)).all()
     assert len(anzahlungen) == 2
-    assert anzahlungen[1].anzahlung_in_rech_nr == deposit["rechnungs_nr"]
-    assert anzahlungen[1].aufloesung_in_rech_nr == result["rechnungs_nr"]
+    assert anzahlungen[1].anzahlung_in_beleg_nr == deposit["beleg_nr"]
+    assert anzahlungen[1].aufloesung_in_beleg_nr == result["beleg_nr"]
 
     with pytest.raises(Exception) as exc:
         router_create_verkauf(VerkaufCreate(
-            anzahlung_aufloesen_nr=deposit["rechnungs_nr"],
+            anzahlung_aufloesen_nr=deposit["beleg_nr"],
         ), session, None)
     assert "already resolved" in str(exc.value)
 

@@ -183,14 +183,14 @@ def test_tse_unblock_validates_values(client, monkeypatch):
 
 
 def test_tse_transaction_flow(client):
-    # Create a sale first (for the rechnungs_nr FK)
+    # Create a sale first (for the beleg_nr FK)
     sale = _create_sale(client)
 
     # Create a TSE transaction
     r = client.post("/tse/transaction", json={
         "process_type": "RECHNUNG",
         "process_data": "test sale",
-        "rechnungs_nr": sale["rechnungs_nr"],
+        "beleg_nr": sale["beleg_nr"],
     })
     assert r.status_code == 200
     body = r.json()
@@ -212,7 +212,7 @@ def test_tse_transaction_flow(client):
     assert sale_row["process_data"].startswith("Beleg^")
 
     # By verkauf
-    r = client.get(f"/tse/transaction/verkauf/{sale['rechnungs_nr']}")
+    r = client.get(f"/tse/transaction/verkauf/{sale['beleg_nr']}")
     assert r.status_code == 200
     assert len(r.json()) == 2
 
@@ -226,7 +226,7 @@ def test_tse_transaction_bad_verkauf(client):
     r = client.post("/tse/transaction", json={
         "process_type": "RECHNUNG",
         "process_data": "test",
-        "rechnungs_nr": 99999,
+        "beleg_nr": 99999,
     })
     assert r.status_code == 400
 
@@ -235,7 +235,7 @@ def test_tse_basket_lifecycle_abort(client):
     started = client.post("/tse/transaction/start")
     assert started.status_code == 200
     opened = started.json()
-    assert opened["rechnungs_nr"] is None
+    assert opened["beleg_nr"] is None
     assert opened["transaction_end"] is None
 
     aborted = client.post(f"/tse/transaction/{opened['transaction_id']}/abbruch")
@@ -256,11 +256,11 @@ def test_tse_basket_lifecycle_finish_by_sale(client):
     assert sale.status_code == 200
 
     row = client.get(f"/tse/transaction/{opened['transaction_id']}").json()
-    assert row["rechnungs_nr"] == sale.json()["rechnungs_nr"]
+    assert row["beleg_nr"] == sale.json()["beleg_nr"]
     assert row["transaction_end"] > row["transaction_start"]
     assert row["process_data"].startswith("Beleg^")
     # the sale signs the started transaction, it does not create a second one
-    assert len(client.get(f"/tse/transaction/verkauf/{sale.json()['rechnungs_nr']}").json()) == 1
+    assert len(client.get(f"/tse/transaction/verkauf/{sale.json()['beleg_nr']}").json()) == 1
 
     # a finished transaction cannot be reused
     r = client.post("/verkauf/", json={"tse_transaction_id": opened["transaction_id"]})

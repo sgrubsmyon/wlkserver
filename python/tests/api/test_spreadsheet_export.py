@@ -174,7 +174,7 @@ def _seed_settlement(session):
                               zeitpunkt=datetime(2026, 11, 17, 20, tzinfo=timezone.utc),
                               zeitpunkt_real=datetime(2026, 11, 17, 20, tzinfo=timezone.utc),
                               kassenstand_id=kassenstand.kassenstand_id,
-                              rechnungs_nr_von=1, rechnungs_nr_bis=2)
+                              beleg_nr_von=1, beleg_nr_bis=2)
     session.add(settlement)
     session.commit()
     session.refresh(settlement)

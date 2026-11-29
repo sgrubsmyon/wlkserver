@@ -20,15 +20,15 @@ def client(session):
 def _receipt(session, nr, token, uploaded=True, error=None, created_at=None, summe=None):
     created = created_at or datetime.now(timezone.utc)
     sale = Verkauf(verkaufsdatum=created, ec_zahlung=False)
-    sale.rechnungs_nr = nr
+    sale.beleg_nr = nr
     session.add(sale)
     if summe is not None:
         session.add(VerkaufDetails(
             position=1, stueckzahl=1, ges_preis=summe, mwst_satz=0.19,
-            rechnungs_nr=nr,
+            beleg_nr=nr,
         ))
     row = VerkaufPdf(
-        rechnungs_nr=nr,
+        beleg_nr=nr,
         token=token,
         created_at=created,
         displayed_at=created,
@@ -64,7 +64,7 @@ def test_pending_receipt_has_no_qr(client, session):
 
     status = client.get("/aktuelle-quittung/status").json()
     assert status["status"] == "pending"
-    assert status["rechnungs_nr"] == 1
+    assert status["beleg_nr"] == 1
     assert status["summe"] == 0.0
     assert status["verkaufsdatum"] is not None
     assert client.get("/aktuelle-quittung/qr.svg?token=pending-token").status_code == 404
@@ -75,7 +75,7 @@ def test_failed_receipt_is_reported(client, session):
 
     status = client.get("/aktuelle-quittung/status").json()
     assert status["status"] == "failed"
-    assert status["rechnungs_nr"] == 1
+    assert status["beleg_nr"] == 1
     assert status["summe"] == 0.0
     assert status["verkaufsdatum"] is not None
 
@@ -92,7 +92,7 @@ def test_ready_receipt_has_qr_meta_and_uses_only_latest(client, session):
     status = client.get("/aktuelle-quittung/status").json()
     assert status["status"] == "ready"
     assert status["token"] == "new-token"
-    assert status["rechnungs_nr"] == 2
+    assert status["beleg_nr"] == 2
     assert status["summe"] == 12.5
     assert status["verkaufsdatum"] is not None
     assert status["url"] == "https://example.test/quittung/new-token.pdf"
@@ -113,9 +113,9 @@ def test_print_request_is_queued_and_acknowledged(client, session):
 
     requested = client.post("/aktuelle-quittung/print")
     assert requested.status_code == 200
-    assert requested.json()["rechnungs_nr"] == 1
+    assert requested.json()["beleg_nr"] == 1
 
     next_request = client.get("/print-requests/next").json()
-    assert next_request["rechnungs_nr"] == 1
+    assert next_request["beleg_nr"] == 1
     assert client.post("/print-requests/1/done").status_code == 200
     assert client.get("/print-requests/next").json() is None

@@ -236,7 +236,7 @@ Receipt header (one row per sale or storno).
 
 | Column | Type | Notes |
 |---|---|---|
-| `rechnungs_nr` | `INTEGER(10) UNSIGNED` | NOT NULL, auto increment |
+| `beleg_nr` | `INTEGER(10) UNSIGNED` | NOT NULL, auto increment |
 | `verkaufsdatum` | `TIMESTAMP` | NOT NULL |
 | `storno_von` | `INTEGER(10) UNSIGNED` | default NULL |
 | `ec_zahlung` | `BOOLEAN` | NOT NULL, default FALSE |
@@ -245,8 +245,8 @@ Receipt header (one row per sale or storno).
 
 **Keys and references**
 
-- `PRIMARY KEY (rechnungs_nr)`
-- `FOREIGN KEY (storno_von) REFERENCES verkauf(rechnungs_nr)`
+- `PRIMARY KEY (beleg_nr)`
+- `FOREIGN KEY (storno_von) REFERENCES verkauf(beleg_nr)`
 - `FOREIGN KEY (user_id) REFERENCES user(user_id)`
 
 ## verkauf_mwst
@@ -255,15 +255,15 @@ VAT summary per receipt and rate.
 
 | Column | Type | Notes |
 |---|---|---|
-| `rechnungs_nr` | `INTEGER(10) UNSIGNED` | NOT NULL |
+| `beleg_nr` | `INTEGER(10) UNSIGNED` | NOT NULL |
 | `mwst_satz` | `DECIMAL(6,5)` | NOT NULL |
 | `mwst_netto` | `DECIMAL(13,2)` | NOT NULL |
 | `mwst_betrag` | `DECIMAL(13,2)` | NOT NULL |
 
 **Keys and references**
 
-- `PRIMARY KEY (rechnungs_nr, mwst_satz)`
-- `FOREIGN KEY (rechnungs_nr) REFERENCES verkauf(rechnungs_nr)`
+- `PRIMARY KEY (beleg_nr, mwst_satz)`
+- `FOREIGN KEY (beleg_nr) REFERENCES verkauf(beleg_nr)`
 
 ## verkauf_details
 
@@ -272,7 +272,7 @@ Receipt positions; stornos are negative rows, never updates.
 | Column | Type | Notes |
 |---|---|---|
 | `vd_id` | `INTEGER(10) UNSIGNED` | NOT NULL, auto increment |
-| `rechnungs_nr` | `INTEGER(10) UNSIGNED` | NOT NULL |
+| `beleg_nr` | `INTEGER(10) UNSIGNED` | NOT NULL |
 | `position` | `SMALLINT(5) UNSIGNED` | default NULL |
 | `artikel_id` | `INTEGER(10) UNSIGNED` | default NULL |
 | `rabatt_id` | `INTEGER(10) UNSIGNED` | default NULL |
@@ -283,7 +283,7 @@ Receipt positions; stornos are negative rows, never updates.
 **Keys and references**
 
 - `PRIMARY KEY (vd_id)`
-- `FOREIGN KEY (rechnungs_nr) REFERENCES verkauf(rechnungs_nr)`
+- `FOREIGN KEY (beleg_nr) REFERENCES verkauf(beleg_nr)`
 - `FOREIGN KEY (artikel_id) REFERENCES artikel(artikel_id)`
 - `FOREIGN KEY (rabatt_id) REFERENCES rabattaktion(rabatt_id)`
 
@@ -298,14 +298,14 @@ Cash drawer ledger; every cash sale/storno/manual entry appends here.
 | `neuer_kassenstand` | `DECIMAL(13,2)` | NOT NULL |
 | `manuell` | `BOOLEAN` | NOT NULL, default FALSE |
 | `entnahme` | `BOOLEAN` | NOT NULL, default FALSE |
-| `rechnungs_nr` | `INTEGER(10) UNSIGNED` | default NULL |
+| `beleg_nr` | `INTEGER(10) UNSIGNED` | default NULL |
 | `kommentar` | `VARCHAR(70)` |  |
 | `user_id` | `INTEGER(10) UNSIGNED` | default NULL |
 
 **Keys and references**
 
 - `PRIMARY KEY (kassenstand_id)`
-- `FOREIGN KEY (rechnungs_nr) REFERENCES verkauf(rechnungs_nr)`
+- `FOREIGN KEY (beleg_nr) REFERENCES verkauf(beleg_nr)`
 - `FOREIGN KEY (user_id) REFERENCES user(user_id)`
 
 ## anzahlung
@@ -316,15 +316,15 @@ Down payments (Anzahlungen) and their resolution against a later receipt.
 |---|---|---|
 | `anzahlung_id` | `INTEGER(10) UNSIGNED` | NOT NULL, auto increment |
 | `datum` | `TIMESTAMP` | NOT NULL |
-| `anzahlung_in_rech_nr` | `INTEGER(10) UNSIGNED` | NOT NULL |
-| `aufloesung_in_rech_nr` | `INTEGER(10) UNSIGNED` | default NULL |
+| `anzahlung_in_beleg_nr` | `INTEGER(10) UNSIGNED` | NOT NULL |
+| `aufloesung_in_beleg_nr` | `INTEGER(10) UNSIGNED` | default NULL |
 | `user_id` | `INTEGER(10) UNSIGNED` | default NULL |
 
 **Keys and references**
 
 - `PRIMARY KEY (anzahlung_id)`
-- `FOREIGN KEY (anzahlung_in_rech_nr) REFERENCES verkauf(rechnungs_nr)`
-- `FOREIGN KEY (aufloesung_in_rech_nr) REFERENCES verkauf(rechnungs_nr)`
+- `FOREIGN KEY (anzahlung_in_beleg_nr) REFERENCES verkauf(beleg_nr)`
+- `FOREIGN KEY (aufloesung_in_beleg_nr) REFERENCES verkauf(beleg_nr)`
 - `FOREIGN KEY (user_id) REFERENCES user(user_id)`
 
 ## anzahlung_details
@@ -334,14 +334,14 @@ Original positions covered by a down payment (prices kept at sale time).
 | Column | Type | Notes |
 |---|---|---|
 | `ad_id` | `INTEGER(10) UNSIGNED` | NOT NULL, auto increment |
-| `rechnungs_nr` | `INTEGER(10) UNSIGNED` | NOT NULL |
+| `beleg_nr` | `INTEGER(10) UNSIGNED` | NOT NULL |
 | `vd_id` | `INTEGER(10) UNSIGNED` | NOT NULL |
 | `ges_preis` | `DECIMAL(13,2)` | NOT NULL |
 
 **Keys and references**
 
 - `PRIMARY KEY (ad_id)`
-- `FOREIGN KEY (rechnungs_nr) REFERENCES verkauf_details(rechnungs_nr)`
+- `FOREIGN KEY (beleg_nr) REFERENCES verkauf_details(beleg_nr)`
 - `FOREIGN KEY (vd_id) REFERENCES verkauf_details(vd_id)`
 
 ## gutschein
@@ -389,8 +389,8 @@ Daily settlement (Tagesabschluss) with its receipt range and TSE counter.
 | `zeitpunkt` | `TIMESTAMP` | NOT NULL |
 | `zeitpunkt_real` | `TIMESTAMP` | NOT NULL |
 | `kassenstand_id` | `INTEGER(10) UNSIGNED` | default NULL |
-| `rechnungs_nr_von` | `INTEGER(10) UNSIGNED` | NOT NULL |
-| `rechnungs_nr_bis` | `INTEGER(10) UNSIGNED` | NOT NULL |
+| `beleg_nr_von` | `INTEGER(10) UNSIGNED` | NOT NULL |
+| `beleg_nr_bis` | `INTEGER(10) UNSIGNED` | NOT NULL |
 | `last_tse_sig_counter` | `INTEGER(10)` | default NULL |
 | `user_id` | `INTEGER(10) UNSIGNED` | default NULL |
 
@@ -398,8 +398,8 @@ Daily settlement (Tagesabschluss) with its receipt range and TSE counter.
 
 - `PRIMARY KEY (id)`
 - `FOREIGN KEY (kassenstand_id) REFERENCES kassenstand(kassenstand_id)`
-- `FOREIGN KEY (rechnungs_nr_von) REFERENCES verkauf(rechnungs_nr)`
-- `FOREIGN KEY (rechnungs_nr_bis) REFERENCES verkauf(rechnungs_nr)`
+- `FOREIGN KEY (beleg_nr_von) REFERENCES verkauf(beleg_nr)`
+- `FOREIGN KEY (beleg_nr_bis) REFERENCES verkauf(beleg_nr)`
 - `FOREIGN KEY (user_id) REFERENCES user(user_id)`
 
 ## abrechnung_tag_mwst
@@ -584,7 +584,7 @@ Local log of TSE transactions (signature, counter, process data).
 |---|---|---|
 | `transaction_id` | `INTEGER(10) UNSIGNED` | NOT NULL, auto increment |
 | `transaction_number` | `INTEGER(10) UNSIGNED` | default NULL |
-| `rechnungs_nr` | `INTEGER(10) UNSIGNED` | default NULL |
+| `beleg_nr` | `INTEGER(10) UNSIGNED` | default NULL |
 | `training` | `BOOLEAN` | NOT NULL, default FALSE |
 | `transaction_start` | `CHAR(29)` | default NULL |
 | `transaction_end` | `CHAR(29)` | default NULL |
@@ -598,7 +598,7 @@ Local log of TSE transactions (signature, counter, process data).
 **Keys and references**
 
 - `PRIMARY KEY (transaction_id)`
-- `FOREIGN KEY (rechnungs_nr) REFERENCES verkauf(rechnungs_nr)`
+- `FOREIGN KEY (beleg_nr) REFERENCES verkauf(beleg_nr)`
 - `FOREIGN KEY (user_id) REFERENCES user(user_id)`
 
 ## Upgrading an existing database

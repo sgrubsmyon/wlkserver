@@ -23,7 +23,7 @@ def client(session):
 
 def _sale(session, created_at=None):
     sale = Verkauf(verkaufsdatum=datetime.now(timezone.utc), ec_zahlung=False)
-    sale.rechnungs_nr = None
+    sale.beleg_nr = None
     session.add(sale)
     session.commit()
     session.refresh(sale)
@@ -33,7 +33,7 @@ def _sale(session, created_at=None):
 def _row(session, sale, token, age_days):
     created = datetime.now(timezone.utc) - timedelta(days=age_days)
     row = VerkaufPdf(
-        rechnungs_nr=sale.rechnungs_nr,
+        beleg_nr=sale.beleg_nr,
         token=token,
         created_at=created,
         displayed_at=created,
@@ -55,7 +55,7 @@ def test_recent_receipt_is_only_moved_to_the_front(client, session, monkeypatch)
     row = _row(session, sale, "recent-token", age_days=1)
     old_displayed = row.displayed_at
 
-    response = client.post(f"/verkauf/{sale.rechnungs_nr}/online-quittung")
+    response = client.post(f"/verkauf/{sale.beleg_nr}/online-quittung")
 
     assert response.status_code == 200
     assert response.json()["token"] == "recent-token"
@@ -70,13 +70,13 @@ def test_expired_receipt_gets_a_new_token(client, session, monkeypatch):
     sale = _sale(session)
     _row(session, sale, "expired-token", age_days=40)
 
-    response = client.post(f"/verkauf/{sale.rechnungs_nr}/online-quittung")
+    response = client.post(f"/verkauf/{sale.beleg_nr}/online-quittung")
 
     assert response.status_code == 200
     assert response.json()["status"] == "pending"
     assert response.json()["token"] != "expired-token"
     rows = session.exec(
-        select(VerkaufPdf).where(VerkaufPdf.rechnungs_nr == sale.rechnungs_nr)
+        select(VerkaufPdf).where(VerkaufPdf.beleg_nr == sale.beleg_nr)
     ).all()
     assert len(rows) == 1
     assert rows[0].token != "expired-token"
@@ -88,7 +88,7 @@ def test_online_receipt_requires_upload_configuration(client, session, monkeypat
     monkeypatch.setattr(config, "receipt_pdf_settings", lambda: None)
     sale = _sale(session)
 
-    response = client.post(f"/verkauf/{sale.rechnungs_nr}/online-quittung")
+    response = client.post(f"/verkauf/{sale.beleg_nr}/online-quittung")
 
     assert response.status_code == 503
 

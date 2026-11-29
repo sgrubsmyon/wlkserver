@@ -23,8 +23,8 @@ def _sale_with_detail(session, ec_zahlung):
     session.commit()
     session.refresh(v)
     session.add(VerkaufDetails(position=1, stueckzahl=2, ges_preis=20.0,
-                               mwst_satz=0.19, rechnungs_nr=v.rechnungs_nr))
-    session.add(VerkaufMwst(rechnungs_nr=v.rechnungs_nr, mwst_satz=0.19,
+                               mwst_satz=0.19, beleg_nr=v.beleg_nr))
+    session.add(VerkaufMwst(beleg_nr=v.beleg_nr, mwst_satz=0.19,
                             mwst_netto=16.81, mwst_betrag=3.19))
     session.commit()
     return v
@@ -43,10 +43,10 @@ def test_storno_creates_inverted_entries(session):
         stueckzahl=2,
         ges_preis=10.0,
         mwst_satz=0.19,
-        rechnungs_nr=original.rechnungs_nr,
+        beleg_nr=original.beleg_nr,
     )
     m = VerkaufMwst(
-        rechnungs_nr=original.rechnungs_nr,
+        beleg_nr=original.beleg_nr,
         mwst_satz=0.19,
         mwst_netto=16.8,
         mwst_betrag=3.2,
@@ -55,11 +55,11 @@ def test_storno_creates_inverted_entries(session):
     session.commit()
 
     # Perform storno
-    storno = storno_verkauf(original.rechnungs_nr, session)
+    storno = storno_verkauf(original.beleg_nr, session)
 
     # Basic checks
-    assert storno["storno_von"] == original.rechnungs_nr
-    assert storno["rechnungs_nr"] != original.rechnungs_nr
+    assert storno["storno_von"] == original.beleg_nr
+    assert storno["beleg_nr"] != original.beleg_nr
 
     # Details should be inverted
     details = storno["verkauf_details"]
@@ -92,12 +92,12 @@ def test_duplicate_storno_is_prevented(session):
     session.refresh(original)
 
     # First storno succeeds
-    s = storno_verkauf(original.rechnungs_nr, session)
-    assert s["storno_von"] == original.rechnungs_nr
+    s = storno_verkauf(original.beleg_nr, session)
+    assert s["storno_von"] == original.beleg_nr
 
     # Second storno attempt should raise DomainError (400)
     with pytest.raises(DomainError) as exc:
-        storno_verkauf(original.rechnungs_nr, session)
+        storno_verkauf(original.beleg_nr, session)
     assert exc.value.status_code == 400
 
 
@@ -105,7 +105,7 @@ def test_storno_of_ec_sale_keeps_ec_mode_but_pays_cash(session):
     # Java: storno receipt mirrors the original payment mode, but the shop can only
     # refund in cash, so the Kassenstand is reduced.
     original = _sale_with_detail(session, ec_zahlung=True)
-    result = storno_verkauf(original.rechnungs_nr, session)
+    result = storno_verkauf(original.beleg_nr, session)
     assert result["ec_zahlung"] is True
     from python.models import Kassenstand
     entries = session.exec(select(Kassenstand)).all()
@@ -116,7 +116,7 @@ def test_storno_of_ec_sale_keeps_ec_mode_but_pays_cash(session):
 def test_storno_of_ec_sale_without_payout(session):
     # only for the edge case that the card was not charged: no cash movement
     original = _sale_with_detail(session, ec_zahlung=True)
-    result = storno_verkauf(original.rechnungs_nr, session, cash_refund=False)
+    result = storno_verkauf(original.beleg_nr, session, cash_refund=False)
     assert result["ec_zahlung"] is True
     from python.models import Kassenstand
     assert session.exec(select(Kassenstand)).all() == []
@@ -124,7 +124,7 @@ def test_storno_of_ec_sale_without_payout(session):
 
 def test_storno_of_cash_sale_is_cash_refund(session):
     original = _sale_with_detail(session, ec_zahlung=False)
-    result = storno_verkauf(original.rechnungs_nr, session)
+    result = storno_verkauf(original.beleg_nr, session)
     assert result["ec_zahlung"] is False
     from python.models import Kassenstand
     assert len(session.exec(select(Kassenstand)).all()) == 1
@@ -139,9 +139,9 @@ def test_storno_is_attributed_to_user(session):
     session.refresh(user)
 
     original = _sale_with_detail(session, ec_zahlung=False)
-    result = storno_verkauf(original.rechnungs_nr, session, _user=user)
+    result = storno_verkauf(original.beleg_nr, session, _user=user)
 
-    row = session.get(Verkauf, result["rechnungs_nr"])
+    row = session.get(Verkauf, result["beleg_nr"])
     assert row.user_id == user.user_id
 
 
@@ -164,9 +164,9 @@ def test_storno_rolls_back_receipt_voucher_and_cash_on_failure(session, monkeypa
     session.commit()
     session.refresh(original)
     vd = VerkaufDetails(position=1, stueckzahl=1, ges_preis=10.0, mwst_satz=0.0,
-                        artikel_id=a.artikel_id, rechnungs_nr=original.rechnungs_nr)
+                        artikel_id=a.artikel_id, beleg_nr=original.beleg_nr)
     session.add(vd)
-    session.add(VerkaufMwst(rechnungs_nr=original.rechnungs_nr, mwst_satz=0.0,
+    session.add(VerkaufMwst(beleg_nr=original.beleg_nr, mwst_satz=0.0,
                             mwst_netto=10.0, mwst_betrag=0.0))
     session.commit()
     # separate commit: without a relationship MariaDB rejects the voucher row
@@ -180,12 +180,12 @@ def test_storno_rolls_back_receipt_voucher_and_cash_on_failure(session, monkeypa
 
     monkeypatch.setattr(cash_register, "update_kassenstand_for_sale", boom)
     with pytest.raises(RuntimeError):
-        storno_verkauf(original.rechnungs_nr, session)
+        storno_verkauf(original.beleg_nr, session)
     monkeypatch.undo()
 
     # nothing of the storno survived: no receipt, no voucher cancellation, no payout
     assert session.exec(
-        select(Verkauf).where(Verkauf.storno_von == original.rechnungs_nr)
+        select(Verkauf).where(Verkauf.storno_von == original.beleg_nr)
     ).first() is None
     assert len(session.exec(select(Gutschein)).all()) == 1
     assert session.exec(select(Kassenstand)).all() == []

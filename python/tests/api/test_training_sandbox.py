@@ -125,13 +125,13 @@ def test_restart_does_not_wipe_the_sandbox(sandbox):
         "verkauf_details": [{"artikel_id": artikel_id, "stueckzahl": 1}],
     })
     assert sale.status_code == 200
-    rechnungs_nr = sale.json()["rechnungs_nr"]
+    beleg_nr = sale.json()["beleg_nr"]
 
     with TestClient(app):  # startup runs `ensure_training_database` again
         pass
 
     with Session(training) as session:
-        assert session.get(Verkauf, rechnungs_nr) is not None
+        assert session.get(Verkauf, beleg_nr) is not None
 
 
 def test_training_mode_sandboxes_sales_storno_and_settlements(sandbox):
@@ -143,7 +143,7 @@ def test_training_mode_sandboxes_sales_storno_and_settlements(sandbox):
         "verkauf_details": [{"artikel_id": normal_id, "stueckzahl": 1}],
     })
     assert sale.status_code == 200
-    nr = sale.json()["rechnungs_nr"]
+    nr = sale.json()["beleg_nr"]
 
     variable_id = _artikel_id(training, "T-VAR")
     variable = client.post("/verkauf/", json={
@@ -152,7 +152,7 @@ def test_training_mode_sandboxes_sales_storno_and_settlements(sandbox):
         ],
     })
     assert variable.status_code == 200
-    nr_variable = variable.json()["rechnungs_nr"]
+    nr_variable = variable.json()["beleg_nr"]
     detail = client.get(f"/verkauf/{nr_variable}").json()["verkauf_details"][0]
     assert detail["ges_preis"] == 12.34
 

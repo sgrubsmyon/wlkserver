@@ -46,7 +46,7 @@ logger = logging.getLogger(__name__)
 # (`business/sale_workflow.py: SPECIAL_ARTIKEL` plus the voucher purchase).
 SPECIAL_ARTIKEL = {
     "RABATT1": "Manueller Rabatt",
-    "RABATT2": "Rabatt auf Rechnung",
+    "RABATT2": "Rabatt auf Beleg",
     "ANPASSUNG": "Manuelle Preisanpassung",
     "ANZAHLUNG": "Anzahlung",
     "ANZAHLAUFLOES": "Anzahlungsauflösung",

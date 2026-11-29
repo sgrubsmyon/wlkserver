@@ -55,7 +55,7 @@ def test_escpos_receipt_renders_sale(client, session, monkeypatch):
         "verkauf_details": [{"artikel_id": artikel.artikel_id, "stueckzahl": 2}],
     })
     assert r.status_code == 200
-    nr = r.json()["rechnungs_nr"]
+    nr = r.json()["beleg_nr"]
 
     r = client.get(f"/verkauf/{nr}/escpos")
     assert r.status_code == 200
@@ -66,7 +66,7 @@ def test_escpos_receipt_renders_sale(client, session, monkeypatch):
     text = body.decode("cp858")
     assert "WELTLADEN BONN" in text
     assert "Maxstraße 36, 53111 Bonn" in text
-    assert f"Rechnungsnummer:{nr:>15}" in text
+    assert f"Belegnummer:{nr:>19}" in text
     assert "Apfel" in text
     assert "2 x" in text
     assert "19%" in text

@@ -281,7 +281,7 @@ RECEIPT_PDF_UPLOAD_FROM=2026-12-01T00:00:00+01:00
 
 `GET /aktuelle-quittung` serves a small HTML page for a phone at the counter:
 the displayed receipt as a server-generated QR code (`segno`), no login. It
-shows invoice number, total and sale date/time above the QR, polls
+shows receipt number, total and sale date/time above the QR, polls
 `/aktuelle-quittung/status` every 3 seconds and updates without a reload. The
 QR is only shown when the PDF has actually been uploaded; before that it says
 "Beleg wird vorbereitet …", and on an upload error

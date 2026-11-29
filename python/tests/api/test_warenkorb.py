@@ -62,7 +62,7 @@ def _seed(session):
     variabel = artikel("VAR", None, pg("Variabel"), variabel=True)
     # Special articles used by the discount lines.
     artikel("RABATT1", None, pg("Rabatt"), name="Rabatt")
-    artikel("RABATT2", None, pg("Rabatt"), name="Rabatt auf Rechnung")
+    artikel("RABATT2", None, pg("Rabatt"), name="Rabatt auf Beleg")
     artikel("ANZAHLUNG", None, pg("Anzahlung"), name="Anzahlung")
     return with_pfand, without_pfand, variabel
 
@@ -159,7 +159,7 @@ def test_rabatt_exceeding_line_rejected(client, session):
     assert r.status_code == 400
 
 
-def test_rechnung_rabatt_one_row_per_vat_rate(client, session):
+def test_beleg_rabatt_one_row_per_vat_rate(client, session):
     with_pfand, without_pfand, _ = _seed(session)
     r = client.post("/warenkorb/rabatt", json={
         "positionen": [
@@ -167,12 +167,12 @@ def test_rechnung_rabatt_one_row_per_vat_rate(client, session):
             {"ref": "r2", "artikel_id": without_pfand.artikel_id, "stueckzahl": 1},
         ],
         "rabatt": {"art": "relativ", "wert": 0.1},
-        "rechnung": True,
+        "beleg": True,
     })
     assert r.status_code == 200
     rows = r.json()
     assert len(rows) == 1
-    assert rows[0]["kind"] == "rechnung_rabatt"
+    assert rows[0]["kind"] == "beleg_rabatt"
     # 10 % of the article rows (Pfand is not discounted): 10.00 + 4.00
     assert rows[0]["ges_preis"] == -1.40
 
@@ -240,7 +240,7 @@ def test_sale_accepts_negative_return_position(client, session):
         "kunde_gibt": 0,
     })
     assert r.status_code == 200, r.json()
-    details = client.get(f"/verkauf/{r.json()['rechnungs_nr']}").json()["verkauf_details"]
+    details = client.get(f"/verkauf/{r.json()['beleg_nr']}").json()["verkauf_details"]
     assert any(detail["ges_preis"] < 0 for detail in details)
 
 

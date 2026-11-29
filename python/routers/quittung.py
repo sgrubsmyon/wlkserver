@@ -15,7 +15,7 @@ def read_quittung_pdf(token: str, session: SessionDep) -> Response:
     row = session.exec(select(VerkaufPdf).where(VerkaufPdf.token == token)).first()
     if row is None:
         raise HTTPException(status_code=404, detail="Quittung not found")
-    verkauf = session.get(Verkauf, row.rechnungs_nr)
+    verkauf = session.get(Verkauf, row.beleg_nr)
     if verkauf is None:
         raise HTTPException(status_code=404, detail="Verkauf not found")
     pdf = render_pdf(build_receipt(session, verkauf))

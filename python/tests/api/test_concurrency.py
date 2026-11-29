@@ -88,7 +88,7 @@ def test_parallel_sales_keep_the_balance_with_only_the_db_lock(
         responses = list(pool.map(sell, range(4)))
 
     assert [r.status_code for r in responses] == [200] * 4
-    assert len({r.json()["rechnungs_nr"] for r in responses}) == 4
+    assert len({r.json()["beleg_nr"] for r in responses}) == 4
     assert client.get("/kassenstand/aktuell").json()["neuer_kassenstand"] == 140.0
 
 

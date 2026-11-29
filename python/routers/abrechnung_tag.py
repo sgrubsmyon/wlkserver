@@ -53,9 +53,9 @@ def read_abrechnung_tags(
 def read_offene_abrechnung_tags(session: SessionDep) -> list[str]:
     """Distinct sale dates (ISO) that are not covered by a settlement yet."""
     last = last_settlement(session)
-    last_bis = last.rechnungs_nr_bis if last else 0
+    last_bis = last.beleg_nr_bis if last else 0
     sales = session.exec(
-        select(Verkauf).where(Verkauf.rechnungs_nr > last_bis).order_by(Verkauf.verkaufsdatum)
+        select(Verkauf).where(Verkauf.beleg_nr > last_bis).order_by(Verkauf.verkaufsdatum)
     ).all()
     dates = []
     seen = set()

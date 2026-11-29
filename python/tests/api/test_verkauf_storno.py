@@ -35,8 +35,8 @@ def _sale_with_detail(session, ec_zahlung):
     session.commit()
     session.refresh(v)
     session.add(VerkaufDetails(position=1, stueckzahl=2, ges_preis=20.0,
-                               mwst_satz=0.19, rechnungs_nr=v.rechnungs_nr))
-    session.add(VerkaufMwst(rechnungs_nr=v.rechnungs_nr, mwst_satz=0.19,
+                               mwst_satz=0.19, beleg_nr=v.beleg_nr))
+    session.add(VerkaufMwst(beleg_nr=v.beleg_nr, mwst_satz=0.19,
                             mwst_netto=16.81, mwst_betrag=3.19))
     session.commit()
     return v
@@ -49,26 +49,26 @@ def test_storno_rejected_for_sale_in_completed_settlement(session, client):
     assert r.status_code == 200
     tag_id = r.json()["id"]
 
-    r = client.post(f"/verkauf/{original.rechnungs_nr}/storno")
+    r = client.post(f"/verkauf/{original.beleg_nr}/storno")
     assert r.status_code == 400
     assert str(tag_id) in r.json()["detail"]
     assert "Tagesabschluss" in r.json()["detail"]
 
     # nothing was written
     assert session.exec(
-        select(Verkauf).where(Verkauf.storno_von == original.rechnungs_nr)
+        select(Verkauf).where(Verkauf.storno_von == original.beleg_nr)
     ).first() is None
 
 
 def test_storno_signs_the_tse_refund_as_cash_even_for_ec_sales(session, client):
     original = _sale_with_detail(session, ec_zahlung=True)
 
-    r = client.post(f"/verkauf/{original.rechnungs_nr}/storno")
+    r = client.post(f"/verkauf/{original.beleg_nr}/storno")
     assert r.status_code == 200
-    storno_nr = r.json()["rechnungs_nr"]
+    storno_nr = r.json()["beleg_nr"]
 
     tx = session.exec(
-        select(TSETransaction).where(TSETransaction.rechnungs_nr == storno_nr)
+        select(TSETransaction).where(TSETransaction.beleg_nr == storno_nr)
     ).one()
     assert tx.process_type == "Kassenbeleg-V1"
     assert tx.process_data.startswith("Beleg^")
@@ -81,10 +81,10 @@ def test_storno_allowed_for_sales_after_a_settlement(session, client):
     assert client.post("/abrechnung/tag/", json={}).status_code == 200
 
     later = _sale_with_detail(session, ec_zahlung=False)
-    r = client.post(f"/verkauf/{later.rechnungs_nr}/storno")
+    r = client.post(f"/verkauf/{later.beleg_nr}/storno")
     assert r.status_code == 200
-    assert r.json()["storno_von"] == later.rechnungs_nr
+    assert r.json()["storno_von"] == later.beleg_nr
     # the settled sale is still untouched
     assert session.exec(
-        select(Verkauf).where(Verkauf.storno_von == settled.rechnungs_nr)
+        select(Verkauf).where(Verkauf.storno_von == settled.beleg_nr)
     ).first() is None

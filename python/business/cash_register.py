@@ -182,10 +182,10 @@ def update_kassenstand_for_sale(*args, **kwargs) -> Kassenstand:
     that lock).
     """
     session = kwargs.get('session')
-    rechnungs_nr = kwargs.get('rechnungs_nr')
-    if session is None or rechnungs_nr is None:
+    beleg_nr = kwargs.get('beleg_nr')
+    if session is None or beleg_nr is None:
         if len(args) >= 2:
-            session, rechnungs_nr = _resolve(args[0], args[1])
+            session, beleg_nr = _resolve(args[0], args[1])
         elif len(args) == 1:
             session = args[0]
     manuell = kwargs.get('manuell', False)
@@ -198,7 +198,7 @@ def update_kassenstand_for_sale(*args, **kwargs) -> Kassenstand:
     commit = kwargs.get('commit', True)
     lock = kwargs.get('lock', True)
     with (KASSENSTAND_LOCK if lock else nullcontext()):
-        v = session.get(Verkauf, rechnungs_nr)
+        v = session.get(Verkauf, beleg_nr)
         if v is None:
             raise NotFoundError(detail="Verkauf not found")
         # total price = sum of detail ges_preis
@@ -216,7 +216,7 @@ def update_kassenstand_for_sale(*args, **kwargs) -> Kassenstand:
             neuer_kassenstand=float(neuer),
             manuell=manuell,
             entnahme=entnahme,
-            rechnungs_nr=rechnungs_nr,
+            beleg_nr=beleg_nr,
             kommentar=kommentar,
         )
         new_ks.kassenstand_id = None
@@ -246,7 +246,7 @@ def last_settlement(session: Session):
 def open_period_range(session: Session):
     """Receipt-number range since the last Tagesabschluss (None if no open sales)."""
     last = last_settlement(session)
-    return open_receipt_range(session, last.rechnungs_nr_bis if last is not None else 0)
+    return open_receipt_range(session, last.beleg_nr_bis if last is not None else 0)
 
 
 def aggregate_period(session: Session, von: int, bis: int) -> dict:
@@ -262,7 +262,7 @@ def aggregate_period(session: Session, von: int, bis: int) -> dict:
     storno_summe = 0.0
     retouren_summe = 0.0
     for v in sales:
-        if v.rechnungs_nr in stornoed_numbers:
+        if v.beleg_nr in stornoed_numbers:
             # report the amounts of the cancelled original receipts (positive)
             for m in v.verkauf_mwst or []:
                 storno_summe += (m.mwst_netto or 0) + (m.mwst_betrag or 0)
@@ -330,8 +330,8 @@ def end_of_day_procedure(session: Session) -> dict:
     if period is None:
         return {
             "open": False,
-            "rechnungs_nr_von": None,
-            "rechnungs_nr_bis": None,
+            "beleg_nr_von": None,
+            "beleg_nr_bis": None,
             "sales": 0,
             "cash_sales": 0,
             "ec_sales": 0,
@@ -348,8 +348,8 @@ def end_of_day_procedure(session: Session) -> dict:
     agg = aggregate_period(session, von, bis)
     return {
         "open": True,
-        "rechnungs_nr_von": von,
-        "rechnungs_nr_bis": bis,
+        "beleg_nr_von": von,
+        "beleg_nr_bis": bis,
         "sales": len(agg["sales"]),
         "cash_sales": len(agg["cash_sales"]),
         "ec_sales": len(agg["ec_sales"]),

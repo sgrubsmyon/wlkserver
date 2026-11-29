@@ -62,12 +62,12 @@ def test_create_and_read(client):
     assert r.status_code == 200
 
 
-def test_rechnungen_filter(client):
+def test_belege_filter(client):
     client.post("/kassenstand/", json={"neuer_kassenstand": 50.0, "manuell": True})
     client.post("/kassenstand/", json={"neuer_kassenstand": 60.0, "manuell": False})
     r = client.get("/kassenstand/")
     assert all(k["manuell"] for k in r.json())
-    r = client.get("/kassenstand/?rechnungen=true")
+    r = client.get("/kassenstand/?belege=true")
     assert len(r.json()) >= 2
 
 

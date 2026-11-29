@@ -38,7 +38,7 @@ CENT = Decimal("0.01")
 
 SPECIAL_KINDS = {
     "RABATT1": "rabatt",
-    "RABATT2": "rechnung_rabatt",
+    "RABATT2": "beleg_rabatt",
     "ANPASSUNG": "preisanpassung",
     "ANZAHLUNG": "anzahlung",
     "ANZAHLAUFLOES": "anzahlungsaufloesung",
@@ -163,14 +163,14 @@ def rabatt(payload: WarenkorbRabatt, session: SessionDep):
     """Apply a discount and return the rows to display.
 
     Per article: returns the echoed article row (with `rabatt_absolut` for the
-    sale payload) followed by its negative Rabatt rows. With `rechnung=true`
+    sale payload) followed by its negative Rabatt rows. With `beleg=true`
     the discount applies to the whole receipt and returns one negative row per
     VAT rate, skipping articles that already carry a discount.
     """
     if payload.rabatt.art == "relativ" and not 0 < payload.rabatt.wert < 1:
         raise DomainError(detail="Relative discount must be between 0 and 1")
 
-    if payload.rechnung:
+    if payload.beleg:
         if payload.rabatt.art != "relativ":
             raise DomainError(detail="Receipt discount is relative")
         details = [
@@ -187,7 +187,7 @@ def rabatt(payload: WarenkorbRabatt, session: SessionDep):
         rows = receipt_discount_rows(
             session, article_rows, Decimal(str(payload.rabatt.wert)))
         return [
-            _position(session, row, f"rechnung-rabatt-{index}", kind="rechnung_rabatt")
+            _position(session, row, f"beleg-rabatt-{index}", kind="beleg_rabatt")
             for index, row in enumerate(rows, start=1)
         ]
 
@@ -257,9 +257,9 @@ def anzahlung(payload: WarenkorbAnzahlung, session: SessionDep):
     from types import SimpleNamespace
 
     rows, article_rows = expand_details(session, _details_from(payload.positionen))
-    if payload.rechnung_rabatt_relativ:
+    if payload.beleg_rabatt_relativ:
         rows.extend(receipt_discount_rows(
-            session, article_rows, Decimal(str(payload.rechnung_rabatt_relativ))))
+            session, article_rows, Decimal(str(payload.beleg_rabatt_relativ))))
     refs = [f"pos-{index}" for index in range(len(rows))]
     apply_anzahlung(
         session,
@@ -271,7 +271,7 @@ def anzahlung(payload: WarenkorbAnzahlung, session: SessionDep):
     )
 
     positions: list[WarenkorbPosition] = []
-    child_kinds = {"pfand", "rabatt", "preisanpassung", "rechnung_rabatt"}
+    child_kinds = {"pfand", "rabatt", "preisanpassung", "beleg_rabatt"}
     current_source = None
     for index, row in enumerate(rows):
         ref = refs[index] if index < len(refs) else f"anzahlung-{index}"
@@ -288,7 +288,7 @@ def anzahlung(payload: WarenkorbAnzahlung, session: SessionDep):
 def summen(payload: WarenkorbSummenAnfrage, session: SessionDep):
     """Totals of the current cart rows (subtotal, VAT split, discounts, change)."""
     rows = payload.positionen
-    discount_kinds = {"rabatt", "rechnung_rabatt"}
+    discount_kinds = {"rabatt", "beleg_rabatt"}
     zwischensumme = sum(
         (Decimal(str(row.ges_preis)) for row in rows if row.kind not in discount_kinds),
         Decimal("0"),

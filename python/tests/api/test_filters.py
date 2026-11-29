@@ -182,20 +182,20 @@ def test_kassenstand_date_range(client):
 # --------------------------------------------------------------- anzahlung
 
 def test_anzahlung_filters_by_sale(client, session):
-    nr1 = client.post("/verkauf/", json={}).json()["rechnungs_nr"]
-    nr2 = client.post("/verkauf/", json={}).json()["rechnungs_nr"]
-    client.post("/anzahlung/", json={"anzahlung_in_rech_nr": nr1})
-    client.post("/anzahlung/", json={"anzahlung_in_rech_nr": nr2})
-    client.post(f"/anzahlung/{1}/aufloesen", json={"aufloesung_in_rech_nr": nr2})
+    nr1 = client.post("/verkauf/", json={}).json()["beleg_nr"]
+    nr2 = client.post("/verkauf/", json={}).json()["beleg_nr"]
+    client.post("/anzahlung/", json={"anzahlung_in_beleg_nr": nr1})
+    client.post("/anzahlung/", json={"anzahlung_in_beleg_nr": nr2})
+    client.post(f"/anzahlung/{1}/aufloesen", json={"aufloesung_in_beleg_nr": nr2})
 
-    body = client.get("/anzahlung/", params={"anzahlung_in_rech_nr": nr1}).json()
+    body = client.get("/anzahlung/", params={"anzahlung_in_beleg_nr": nr1}).json()
     # the resolution is an additional append-only row for the same sale
     assert len(body) == 2
-    assert all(a["anzahlung_in_rech_nr"] == nr1 for a in body)
+    assert all(a["anzahlung_in_beleg_nr"] == nr1 for a in body)
 
-    body = client.get("/anzahlung/", params={"aufloesung_in_rech_nr": nr2}).json()
+    body = client.get("/anzahlung/", params={"aufloesung_in_beleg_nr": nr2}).json()
     assert len(body) == 1
-    assert body[0]["aufloesung_in_rech_nr"] == nr2
+    assert body[0]["aufloesung_in_beleg_nr"] == nr2
 
 
 # ------------------------------------------------------------ zaehlprotokoll
@@ -215,16 +215,16 @@ def test_zaehlprotokoll_filter_by_settlement(client):
 # --------------------------------------------------------------------- tse
 
 def test_tse_transaction_filter_and_limit(client):
-    nr = client.post("/verkauf/", json={}).json()["rechnungs_nr"]
+    nr = client.post("/verkauf/", json={}).json()["beleg_nr"]
     client.post("/tse/transaction", json={
-        "process_type": "RECHNUNG", "process_data": "x", "rechnungs_nr": nr,
+        "process_type": "RECHNUNG", "process_data": "x", "beleg_nr": nr,
     })
 
-    body = client.get("/tse/transaction", params={"rechnungs_nr": nr}).json()
+    body = client.get("/tse/transaction", params={"beleg_nr": nr}).json()
     assert len(body) == 2  # the signed sale + the manual transaction
-    assert body[0]["rechnungs_nr"] == nr
+    assert body[0]["beleg_nr"] == nr
 
-    assert client.get("/tse/transaction", params={"rechnungs_nr": 99999}).json() == []
+    assert client.get("/tse/transaction", params={"beleg_nr": 99999}).json() == []
     assert client.get("/tse/transaction", params={"limit": 101}).status_code == 422
 
 

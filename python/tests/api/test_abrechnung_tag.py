@@ -103,7 +103,7 @@ def test_preview_before_and_after_settlement(client, session):
     a = _seed_artikel(session)
     nr = client.post("/verkauf/", json={
         "verkauf_details": [{"artikel_id": a.artikel_id, "stueckzahl": 2}],
-    }).json()["rechnungs_nr"]
+    }).json()["beleg_nr"]
 
     r = client.get("/abrechnung/tag/vorschau")
     body = r.json()
@@ -111,7 +111,7 @@ def test_preview_before_and_after_settlement(client, session):
     assert body["sales"] == 1
     assert body["cash_sales"] == 1
     assert body["ec_sales"] == 0
-    assert body["rechnungs_nr_von"] == body["rechnungs_nr_bis"] == nr
+    assert body["beleg_nr_von"] == body["beleg_nr_bis"] == nr
     assert body["mwst"][0]["bar_brutto"] == 20.0
     assert body["expected_balance"] == body["current_balance"] == 20.0
 
@@ -139,10 +139,10 @@ def test_preview_counts_storno_and_retoure(client, session):
 
     r = client.post("/verkauf/", json={})
     assert r.status_code == 200
-    nr = r.json()["rechnungs_nr"]
+    nr = r.json()["beleg_nr"]
     session.add(VerkaufDetails(position=1, stueckzahl=2, ges_preis=20.0,
-                               mwst_satz=0.19, rechnungs_nr=nr))
-    session.add(VerkaufMwst(rechnungs_nr=nr, mwst_satz=0.19,
+                               mwst_satz=0.19, beleg_nr=nr))
+    session.add(VerkaufMwst(beleg_nr=nr, mwst_satz=0.19,
                             mwst_netto=16.81, mwst_betrag=3.19))
     session.commit()
     assert client.post(f"/verkauf/{nr}/storno").status_code == 200
@@ -153,7 +153,7 @@ def test_preview_counts_storno_and_retoure(client, session):
     session.commit()
     session.refresh(retoure)
     session.add(VerkaufDetails(position=1, stueckzahl=-1, ges_preis=-5.0,
-                               mwst_satz=0.19, rechnungs_nr=retoure.rechnungs_nr))
+                               mwst_satz=0.19, beleg_nr=retoure.beleg_nr))
     session.commit()
 
     body = client.get("/abrechnung/tag/vorschau").json()
@@ -180,30 +180,30 @@ def test_preview_subtracts_entnahmen(client):
 
 def test_explicit_settlement_range(client):
     # regression: the explicit-range path used to reference an unset variable
-    first = client.post("/verkauf/", json={}).json()["rechnungs_nr"]
-    second = client.post("/verkauf/", json={}).json()["rechnungs_nr"]
+    first = client.post("/verkauf/", json={}).json()["beleg_nr"]
+    second = client.post("/verkauf/", json={}).json()["beleg_nr"]
 
     r = client.post("/abrechnung/tag/", json={
-        "rechnungs_nr_von": first, "rechnungs_nr_bis": first,
+        "beleg_nr_von": first, "beleg_nr_bis": first,
     })
     assert r.status_code == 200
-    assert r.json()["rechnungs_nr_von"] == first
-    assert r.json()["rechnungs_nr_bis"] == first
+    assert r.json()["beleg_nr_von"] == first
+    assert r.json()["beleg_nr_bis"] == first
 
     # the second receipt is still open and can be settled later
     preview = client.get("/abrechnung/tag/vorschau").json()
     assert preview["open"] is True
-    assert preview["rechnungs_nr_von"] == second
+    assert preview["beleg_nr_von"] == second
 
 
 def test_backdated_daily_settlement_reopens_month_and_year(client, session):
     a = _seed_artikel(session)
     first = client.post("/verkauf/", json={
         "verkauf_details": [{"artikel_id": a.artikel_id, "stueckzahl": 1}],
-    }).json()["rechnungs_nr"]
+    }).json()["beleg_nr"]
     r = client.post("/abrechnung/tag/", json={
         "zeitpunkt": "2026-08-15T12:00:00+00:00",
-        "rechnungs_nr_von": first, "rechnungs_nr_bis": first,
+        "beleg_nr_von": first, "beleg_nr_bis": first,
     })
     assert r.status_code == 200
     assert client.post("/abrechnung/monat/", json={"monat": "2026-08"}).status_code == 200
@@ -214,10 +214,10 @@ def test_backdated_daily_settlement_reopens_month_and_year(client, session):
     # a backdated daily settlement inside the settled month invalidates both
     second = client.post("/verkauf/", json={
         "verkauf_details": [{"artikel_id": a.artikel_id, "stueckzahl": 1}],
-    }).json()["rechnungs_nr"]
+    }).json()["beleg_nr"]
     r = client.post("/abrechnung/tag/", json={
         "zeitpunkt": "2026-08-20T12:00:00+00:00",
-        "rechnungs_nr_von": second, "rechnungs_nr_bis": second,
+        "beleg_nr_von": second, "beleg_nr_bis": second,
     })
     assert r.status_code == 200
 
@@ -351,12 +351,12 @@ def test_tse_export_falls_back_to_tx_number(client, session, monkeypatch):
 
     first_nr = client.post("/verkauf/", json={
         "verkauf_details": [{"artikel_id": a.artikel_id, "stueckzahl": 1}],
-    }).json()["rechnungs_nr"]
+    }).json()["beleg_nr"]
     assert client.post("/abrechnung/tag/", json={}).status_code == 200
     calls.clear()
 
     session.add(TSETransaction(
-        transaction_number=41, rechnungs_nr=first_nr, training=False,
+        transaction_number=41, beleg_nr=first_nr, training=False,
         transaction_start="2026-01-01T12:00:00.000+01:00",
         process_type="Kassenbeleg-V1",
     ))

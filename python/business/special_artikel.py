@@ -2,7 +2,7 @@
 
 SPECIAL_ARTIKEL = {
     "rabatt": "RABATT1",
-    "rechnung_rabatt": "RABATT2",
+    "beleg_rabatt": "RABATT2",
     "preisanpassung": "ANPASSUNG",
     "anzahlung": "ANZAHLUNG",
     "anzahlungsaufloesung": "ANZAHLAUFLOES",

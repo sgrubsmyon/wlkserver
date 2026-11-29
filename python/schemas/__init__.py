@@ -178,7 +178,7 @@ class RabattaktionUpdate(SQLModel):
 
 # For reading
 class VerkaufPublic(VerkaufBase):
-    rechnungs_nr: int
+    beleg_nr: int
     verkaufsdatum: datetime
     storno_von: int | None
     ec_warning: str | None = None
@@ -188,8 +188,8 @@ class VerkaufPublic(VerkaufBase):
 # For creating
 class VerkaufCreate(VerkaufBase):
     storno_von: int | None = None
-    # Receipt-level discount (Java "Rabatt auf Rechnung"), e.g. 0.1 = 10 %.
-    rechnung_rabatt_relativ: float | None = Field(default=None, ge=0, lt=1)
+    # Receipt-level discount (Java "Rabatt auf Beleg"), e.g. 0.1 = 10 %.
+    beleg_rabatt_relativ: float | None = Field(default=None, ge=0, lt=1)
     # Voucher redemption as a sale position (Java `gutscheinEinloesungHinzufuegen`).
     gutschein_einloesung_nr: int | None = None
     gutschein_einloesung_betrag: float | None = Field(default=None, gt=0)
@@ -207,7 +207,7 @@ class VerkaufCreate(VerkaufBase):
 
 # For reading
 class VerkaufMwstPublic(VerkaufMwstBase):
-    rechnungs_nr: int
+    beleg_nr: int
     mwst_satz: float
 
 
@@ -221,7 +221,7 @@ class VerkaufDetailsPublic(VerkaufDetailsBase):
     vd_id: int
     ges_preis: float
     mwst_satz: float
-    rechnungs_nr: int
+    beleg_nr: int
     artikel_id: int | None
     rabatt_id: int | None
     artikel_name: str | None = None
@@ -253,7 +253,7 @@ class KassenstandPublic(SQLModel):
     neuer_kassenstand: float
     manuell: bool
     entnahme: bool
-    rechnungs_nr: int | None
+    beleg_nr: int | None
     kommentar: str | None
     user_id: int | None = None
     username: str | None = None
@@ -264,7 +264,7 @@ class KassenstandCreate(SQLModel):
     neuer_kassenstand: float = Field(ge=0)
     manuell: bool = False
     entnahme: bool = False
-    rechnungs_nr: int | None = None
+    beleg_nr: int | None = None
     kommentar: str | None = Field(max_length=70, default=None)
 
 
@@ -297,33 +297,33 @@ class GutscheinEinloesen(SQLModel):
 class AnzahlungPublic(SQLModel):
     anzahlung_id: int
     datum: datetime
-    anzahlung_in_rech_nr: int
-    aufloesung_in_rech_nr: int | None
+    anzahlung_in_beleg_nr: int
+    aufloesung_in_beleg_nr: int | None
 
 
 class AnzahlungCreate(SQLModel):
     datum: datetime | None = None
-    anzahlung_in_rech_nr: int
-    aufloesung_in_rech_nr: int | None = None
+    anzahlung_in_beleg_nr: int
+    aufloesung_in_beleg_nr: int | None = None
     details: list["AnzahlungDetailsCreate"] | None = None
 
 
 class AnzahlungDetailsPublic(SQLModel):
     ad_id: int
-    rechnungs_nr: int
+    beleg_nr: int
     vd_id: int
     ges_preis: float
 
 
 class AnzahlungDetailsCreate(SQLModel):
-    rechnungs_nr: int
+    beleg_nr: int
     vd_id: int
     ges_preis: float
 
 
 class AnzahlungAufloesen(SQLModel):
     datum: datetime | None = None
-    aufloesung_in_rech_nr: int
+    aufloesung_in_beleg_nr: int
 
 
 class AbrechnungTagPublic(SQLModel):
@@ -332,8 +332,8 @@ class AbrechnungTagPublic(SQLModel):
     zeitpunkt: datetime
     zeitpunkt_real: datetime
     kassenstand_id: int | None
-    rechnungs_nr_von: int
-    rechnungs_nr_bis: int
+    beleg_nr_von: int
+    beleg_nr_bis: int
     last_tse_sig_counter: int | None
     user_id: int | None = None
     storno_summe: float | None = None
@@ -346,8 +346,8 @@ class AbrechnungTagCreate(SQLModel):
     zeitpunkt: datetime | None = None
     zeitpunkt_real: datetime | None = None
     kassenstand_id: int | None = None
-    rechnungs_nr_von: int | None = None
-    rechnungs_nr_bis: int | None = None
+    beleg_nr_von: int | None = None
+    beleg_nr_bis: int | None = None
     last_tse_sig_counter: int | None = None
     # Count recorded before/while submitting the settlement (Java
     # AbrechnungenTag.insertZaehlprotokoll); inserted after the settlement.
@@ -483,7 +483,7 @@ class BestellungDetailsCreate(SQLModel):
 class TSETransactionPublic(SQLModel):
     transaction_id: int
     transaction_number: int | None
-    rechnungs_nr: int | None
+    beleg_nr: int | None
     training: bool
     transaction_start: str | None
     transaction_end: str | None
@@ -496,7 +496,7 @@ class TSETransactionPublic(SQLModel):
 
 class TSETransactionCreate(SQLModel):
     transaction_number: int | None = None
-    rechnungs_nr: int | None = None
+    beleg_nr: int | None = None
     training: bool = False
     transaction_start: str | None = None
     transaction_end: str | None = None
@@ -548,7 +548,7 @@ class AnmeldungPublic(SQLModel):
 
 WarenkorbKind = Literal[
     "artikel", "pfand", "rabatt", "preisanpassung", "leergut", "rueckgabe",
-    "rechnung_rabatt", "gutschein", "anzahlung", "anzahlungsaufloesung",
+    "beleg_rabatt", "gutschein", "anzahlung", "anzahlungsaufloesung",
 ]
 
 
@@ -607,15 +607,15 @@ class WarenkorbRabattSpec(SQLModel):
 class WarenkorbRabatt(SQLModel):
     positionen: list[WarenkorbRabattEingabe]
     rabatt: WarenkorbRabattSpec
-    # True: "Rabatt auf Rechnung" across all positions (one row per VAT rate).
-    rechnung: bool = False
+    # True: "Rabatt auf Beleg" across all positions (one row per VAT rate).
+    beleg: bool = False
 
 
 class WarenkorbAnzahlung(SQLModel):
     positionen: list[WarenkorbRabattEingabe]
     betrag: float | None = Field(default=None, gt=0)
     aufloesen_nr: int | None = None
-    rechnung_rabatt_relativ: float | None = None
+    beleg_rabatt_relativ: float | None = None
 
 
 class WarenkorbMwst(SQLModel):

@@ -43,12 +43,12 @@ class FakeFTP:
 
 def _sale(session):
     verkauf = Verkauf(verkaufsdatum=datetime.now(timezone.utc), ec_zahlung=False)
-    verkauf.rechnungs_nr = None
+    verkauf.beleg_nr = None
     session.add(verkauf)
     session.commit()
     session.refresh(verkauf)
     row = VerkaufPdf(
-        rechnungs_nr=verkauf.rechnungs_nr,
+        beleg_nr=verkauf.beleg_nr,
         token="tok",
         created_at=datetime.now(timezone.utc),
     )

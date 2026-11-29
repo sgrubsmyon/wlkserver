@@ -170,10 +170,10 @@ class Verkauf(VerkaufBase, table=True):
     verkaufsdatum: datetime = Field(sa_column=Column(TIMESTAMP, nullable=False))
 
     # primary key
-    rechnungs_nr: int | None = Field(default=None, primary_key=True)
+    beleg_nr: int | None = Field(default=None, primary_key=True)
 
     # foreign keys
-    storno_von: int | None = Field(default=None, foreign_key="verkauf.rechnungs_nr") # sa_column_kwargs={"unsigned": True},
+    storno_von: int | None = Field(default=None, foreign_key="verkauf.beleg_nr") # sa_column_kwargs={"unsigned": True},
 
     # relationships
     # Self-referential relationships (original <-> storno)
@@ -181,7 +181,7 @@ class Verkauf(VerkaufBase, table=True):
     stornierter_verkauf: Optional["Verkauf"] = Relationship(
         back_populates="stornierender_verkauf",
         sa_relationship_kwargs=dict(
-            remote_side="Verkauf.rechnungs_nr"
+            remote_side="Verkauf.beleg_nr"
         )
     )
     stornierender_verkauf: Optional["Verkauf"] = Relationship(back_populates="stornierter_verkauf")
@@ -199,7 +199,7 @@ class VerkaufPdf(SQLModel, table=True):
     """
     __tablename__ = 'verkauf_pdf'
 
-    rechnungs_nr: int = Field(primary_key=True, foreign_key="verkauf.rechnungs_nr")
+    beleg_nr: int = Field(primary_key=True, foreign_key="verkauf.beleg_nr")
     token: str = Field(max_length=64, nullable=False, unique=True, index=True)
     created_at: datetime = Field(sa_column=Column(TIMESTAMP, nullable=False))
     displayed_at: datetime | None = Field(
@@ -229,7 +229,7 @@ class VerkaufMwst(VerkaufMwstBase, table=True):
     __tablename__ = 'verkauf_mwst'
 
     # primary key
-    rechnungs_nr: int = Field(nullable=False, primary_key=True, foreign_key="verkauf.rechnungs_nr")
+    beleg_nr: int = Field(nullable=False, primary_key=True, foreign_key="verkauf.beleg_nr")
     mwst_satz: float = Field(nullable=False, primary_key=True) # sa_column=DECIMAL(precision=6, scale=5), 
 
     # relationships
@@ -253,7 +253,7 @@ class VerkaufDetails(VerkaufDetailsBase, table=True):
     mwst_satz: float = Field(sa_column=DECIMAL(precision=6, scale=5))
     
     # foreign keys
-    rechnungs_nr: int = Field(nullable=False, foreign_key="verkauf.rechnungs_nr") # sa_column_kwargs={"unsigned": True},
+    beleg_nr: int = Field(nullable=False, foreign_key="verkauf.beleg_nr") # sa_column_kwargs={"unsigned": True},
     artikel_id: int | None = Field(default=None, foreign_key="artikel.artikel_id") # sa_column_kwargs={"unsigned": True},
     rabatt_id: int | None = Field(default=None, foreign_key="rabattaktion.rabatt_id") # sa_column_kwargs={"unsigned": True},
 
@@ -271,7 +271,7 @@ class Kassenstand(SQLModel, table=True):
     neuer_kassenstand: float = Field(ge=0, sa_column=DECIMAL(precision=13, scale=2))
     manuell: bool = Field(nullable=False, default=False)
     entnahme: bool = Field(nullable=False, default=False)
-    rechnungs_nr: int | None = Field(default=None, foreign_key="verkauf.rechnungs_nr")
+    beleg_nr: int | None = Field(default=None, foreign_key="verkauf.beleg_nr")
     kommentar: str | None = Field(max_length=70, default=None)
     user_id: int | None = Field(default=None, foreign_key="user.user_id")
 
@@ -305,8 +305,8 @@ class Anzahlung(SQLModel, table=True):
 
     anzahlung_id: int | None = Field(default=None, primary_key=True)
     datum: datetime = Field(sa_column=Column(TIMESTAMP, nullable=False))
-    anzahlung_in_rech_nr: int = Field(foreign_key="verkauf.rechnungs_nr", nullable=False)
-    aufloesung_in_rech_nr: int | None = Field(default=None, foreign_key="verkauf.rechnungs_nr")
+    anzahlung_in_beleg_nr: int = Field(foreign_key="verkauf.beleg_nr", nullable=False)
+    aufloesung_in_beleg_nr: int | None = Field(default=None, foreign_key="verkauf.beleg_nr")
     user_id: int | None = Field(default=None, foreign_key="user.user_id")
 
 
@@ -314,7 +314,7 @@ class AnzahlungDetails(SQLModel, table=True):
     __tablename__ = "anzahlung_details"
 
     ad_id: int | None = Field(default=None, primary_key=True)
-    rechnungs_nr: int = Field(foreign_key="verkauf.rechnungs_nr", nullable=False)
+    beleg_nr: int = Field(foreign_key="verkauf.beleg_nr", nullable=False)
     vd_id: int = Field(foreign_key="verkauf_details.vd_id", nullable=False)
     ges_preis: float = Field(sa_column=DECIMAL(precision=13, scale=2))
 
@@ -328,8 +328,8 @@ class AbrechnungTag(SQLModel, table=True):
     zeitpunkt_real: datetime = Field(sa_column=Column(TIMESTAMP, nullable=False))
     kassenstand_id: int | None = Field(default=None, foreign_key="kassenstand.kassenstand_id")
     user_id: int | None = Field(default=None, foreign_key="user.user_id")
-    rechnungs_nr_von: int = Field(foreign_key="verkauf.rechnungs_nr", nullable=False)
-    rechnungs_nr_bis: int = Field(foreign_key="verkauf.rechnungs_nr", nullable=False)
+    beleg_nr_von: int = Field(foreign_key="verkauf.beleg_nr", nullable=False)
+    beleg_nr_bis: int = Field(foreign_key="verkauf.beleg_nr", nullable=False)
     last_tse_sig_counter: int | None = Field(default=None)
 
 
@@ -441,7 +441,7 @@ class TSETransaction(SQLModel, table=True):
 
     transaction_id: int | None = Field(default=None, primary_key=True)
     transaction_number: int | None = Field(default=None)
-    rechnungs_nr: int | None = Field(default=None, foreign_key="verkauf.rechnungs_nr")
+    beleg_nr: int | None = Field(default=None, foreign_key="verkauf.beleg_nr")
     training: bool = Field(nullable=False, default=False)
     transaction_start: str | None = Field(max_length=29, default=None)
     transaction_end: str | None = Field(max_length=29, default=None)

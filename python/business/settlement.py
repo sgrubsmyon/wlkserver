@@ -187,7 +187,7 @@ def _last_settled_tx_number(session: Session, last: AbrechnungTag | None) -> int
         return 0
     row = session.exec(
         select(TSETransaction)
-        .where(TSETransaction.rechnungs_nr == last.rechnungs_nr_bis)
+        .where(TSETransaction.beleg_nr == last.beleg_nr_bis)
         .order_by(TSETransaction.transaction_id.desc())
     ).first()
     if row is None or row.transaction_number is None:
@@ -285,8 +285,8 @@ def create_daily_settlement(
     now = datetime.now(timezone.utc)
     last = last_settlement(session)
 
-    if p.rechnungs_nr_von is not None and p.rechnungs_nr_bis is not None:
-        von, bis = p.rechnungs_nr_von, p.rechnungs_nr_bis
+    if p.beleg_nr_von is not None and p.beleg_nr_bis is not None:
+        von, bis = p.beleg_nr_von, p.beleg_nr_bis
     else:
         period = open_period_range(session)
         if period is None:
@@ -324,8 +324,8 @@ def create_daily_settlement(
         zeitpunkt=p.zeitpunkt or now,
         zeitpunkt_real=p.zeitpunkt_real or now,
         kassenstand_id=ks_id,
-        rechnungs_nr_von=von,
-        rechnungs_nr_bis=bis,
+        beleg_nr_von=von,
+        beleg_nr_bis=bis,
         last_tse_sig_counter=last_sig,
         user_id=user_id,
     )

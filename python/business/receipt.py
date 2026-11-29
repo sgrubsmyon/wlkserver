@@ -34,7 +34,7 @@ INDENT = " " * 9
 BEZ_LAENGE = 23
 
 # Java `Quittung.printEscPosItems` prints these position types compactly on one line.
-COMPACT_TYPES = {"gutschein", "rabattrechnung", "anzahlung", "anzahlungsaufloesung"}
+COMPACT_TYPES = {"gutschein", "rabattbeleg", "anzahlung", "anzahlungsaufloesung"}
 
 
 @dataclass(frozen=True)
@@ -46,7 +46,7 @@ class ReceiptLine:
 
 @dataclass(frozen=True)
 class ReceiptDocument:
-    rechnungs_nr: int
+    beleg_nr: int
     lines: list[ReceiptLine] = field(default_factory=list)
     qr_content: str | None = None
 
@@ -192,28 +192,28 @@ def _voucher_names(session: Session, details) -> dict[int, tuple[str, int]]:
     return names
 
 
-def _anzahlung_name(session: Session, rechnungs_nr: int) -> str:
+def _anzahlung_name(session: Session, beleg_nr: int) -> str:
     row = session.exec(
-        select(Anzahlung).where(Anzahlung.aufloesung_in_rech_nr == rechnungs_nr)
+        select(Anzahlung).where(Anzahlung.aufloesung_in_beleg_nr == beleg_nr)
     ).first()
     if row is None:
         return "Anzahlungsauflösung"
     original = session.exec(
         select(Anzahlung).where(
-            Anzahlung.anzahlung_in_rech_nr == row.anzahlung_in_rech_nr,
-            Anzahlung.aufloesung_in_rech_nr.is_(None),
+            Anzahlung.anzahlung_in_beleg_nr == row.anzahlung_in_beleg_nr,
+            Anzahlung.aufloesung_in_beleg_nr.is_(None),
         )
     ).first()
     if original is None:
         return "Anzahlungsauflösung"
     return (
         f"Anzahlung vom {original.datum.strftime('%d.%m.%Y, %H:%M Uhr')}, "
-        f"Rech.-Nr. {original.anzahlung_in_rech_nr}"
+        f"Rech.-Nr. {original.anzahlung_in_beleg_nr}"
     )
 
 
 def _position_type(session: Session, detail, vouchers) -> tuple[str, str]:
-    """Return `(type, name)` like Java `Rechnungen.getDetailData`."""
+    """Return `(type, name)` like Java `Belege.getDetailData`."""
     artikel = detail.artikel
     nr = artikel.artikel_nr if artikel is not None else None
     artikel_name = artikel.artikel_name if artikel is not None else ""
@@ -224,12 +224,12 @@ def _position_type(session: Session, detail, vouchers) -> tuple[str, str]:
         if kind == "gutschein":
             return kind, f"Gutschein Nr. {number}"
         return kind, f"Einlösung Gutschein Nr. {number}"
-    if nr == SPECIAL_ARTIKEL["rechnung_rabatt"]:
-        return "rabattrechnung", artikel_name
+    if nr == SPECIAL_ARTIKEL["beleg_rabatt"]:
+        return "rabattbeleg", artikel_name
     if nr == SPECIAL_ARTIKEL["anzahlung"]:
         return "anzahlung", artikel_name
     if nr == SPECIAL_ARTIKEL["anzahlungsaufloesung"]:
-        return "anzahlungsaufloesung", _anzahlung_name(session, detail.rechnungs_nr)
+        return "anzahlungsaufloesung", _anzahlung_name(session, detail.beleg_nr)
     if nr == SPECIAL_ARTIKEL["gutschein_einloesung"]:
         return "gutscheineinloesung", artikel_name
     if nr in (SPECIAL_ARTIKEL["rabatt"], SPECIAL_ARTIKEL["preisanpassung"]):
@@ -249,7 +249,7 @@ def _position_lines(session: Session, verkauf: Verkauf, vat_index: dict[float, i
     anzahlung_prices = {
         row.vd_id: row.ges_preis
         for row in session.exec(
-            select(AnzahlungDetails).where(AnzahlungDetails.rechnungs_nr == verkauf.rechnungs_nr)
+            select(AnzahlungDetails).where(AnzahlungDetails.beleg_nr == verkauf.beleg_nr)
         ).all()
     }
 
@@ -257,7 +257,7 @@ def _position_lines(session: Session, verkauf: Verkauf, vat_index: dict[float, i
     for detail in details:
         kind, name = _position_type(session, detail, vouchers)
         artikel = detail.artikel
-        menge = "" if kind == "rabattrechnung" else _format_menge(
+        menge = "" if kind == "rabattbeleg" else _format_menge(
             artikel.menge if artikel is not None else None,
             artikel.einheit if artikel is not None else None,
         )
@@ -410,7 +410,7 @@ def build_receipt(session: Session, verkauf: Verkauf) -> ReceiptDocument:
     vat_index = {round(float(row.mwst_satz), 5): i for i, row in enumerate(vat_rows, start=1)}
     tx = session.exec(
         select(TSETransaction)
-        .where(TSETransaction.rechnungs_nr == verkauf.rechnungs_nr)
+        .where(TSETransaction.beleg_nr == verkauf.beleg_nr)
         .order_by(TSETransaction.transaction_id.desc())
     ).first()
     status = session.exec(
@@ -424,7 +424,7 @@ def build_receipt(session: Session, verkauf: Verkauf) -> ReceiptDocument:
         ReceiptLine(INDENT + _center(url)),
         ReceiptLine(INDENT + "-" * ROW_LENGTH),
         ReceiptLine(INDENT + _center(_datetime(verkauf.verkaufsdatum))),
-        ReceiptLine(INDENT + _space_between("Rechnungsnummer:", verkauf.rechnungs_nr)),
+        ReceiptLine(INDENT + _space_between("Belegnummer:", verkauf.beleg_nr)),
         ReceiptLine(INDENT + "-" * ROW_LENGTH),
         ReceiptLine(INDENT + "Bezeichnung"),
         ReceiptLine(INDENT + _columns(
@@ -436,7 +436,7 @@ def build_receipt(session: Session, verkauf: Verkauf) -> ReceiptDocument:
     lines += _total_lines(verkauf)
     lines += _tse_block(tx, status)
     return ReceiptDocument(
-        rechnungs_nr=verkauf.rechnungs_nr,
+        beleg_nr=verkauf.beleg_nr,
         lines=lines,
         qr_content=tse_qr_content(tx, status),
     )
@@ -477,7 +477,7 @@ def render_pdf(document: ReceiptDocument) -> bytes:
 
     buffer = BytesIO()
     pdf = canvas.Canvas(buffer, pagesize=(page_width, height), pageCompression=1)
-    pdf.setTitle(f"Quittung {document.rechnungs_nr}")
+    pdf.setTitle(f"Quittung {document.beleg_nr}")
     pdf.setAuthor("Weltladenkasse")
 
     y = height - margin
@@ -513,10 +513,10 @@ def render_pdf(document: ReceiptDocument) -> bytes:
     return buffer.getvalue()
 
 
-def add_receipt_pdf(session: Session, rechnungs_nr: int, created_at: datetime) -> VerkaufPdf:
+def add_receipt_pdf(session: Session, beleg_nr: int, created_at: datetime) -> VerkaufPdf:
     """Create the public token row inside the sale/storno transaction."""
     row = VerkaufPdf(
-        rechnungs_nr=rechnungs_nr,
+        beleg_nr=beleg_nr,
         token=secrets.token_urlsafe(32),
         created_at=created_at,
         displayed_at=created_at,
@@ -526,7 +526,7 @@ def add_receipt_pdf(session: Session, rechnungs_nr: int, created_at: datetime) -
 
 
 def ensure_receipt_token(
-    session: Session, rechnungs_nr: int, retention_days: int
+    session: Session, beleg_nr: int, retention_days: int
 ) -> VerkaufPdf:
     """Make a receipt current, regenerating its token when it has expired.
 
@@ -536,7 +536,7 @@ def ensure_receipt_token(
     """
     now = datetime.now(timezone.utc)
     row = session.exec(
-        select(VerkaufPdf).where(VerkaufPdf.rechnungs_nr == rechnungs_nr)
+        select(VerkaufPdf).where(VerkaufPdf.beleg_nr == beleg_nr)
     ).first()
     cutoff = now - timedelta(days=retention_days) if retention_days else None
     regenerate = row is None or (cutoff is not None and row.created_at < cutoff)
@@ -545,7 +545,7 @@ def ensure_receipt_token(
             session.delete(row)
             session.flush()
         row = VerkaufPdf(
-            rechnungs_nr=rechnungs_nr,
+            beleg_nr=beleg_nr,
             token=secrets.token_urlsafe(32),
             created_at=now,
             displayed_at=now,

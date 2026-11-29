@@ -19,8 +19,8 @@ def client(session):
 def test_flow(client):
     r = client.post("/verkauf/", json={})
     assert r.status_code == 200
-    rn = r.json()["rechnungs_nr"]
-    r = client.post("/anzahlung/", json={"anzahlung_in_rech_nr": rn})
+    rn = r.json()["beleg_nr"]
+    r = client.post("/anzahlung/", json={"anzahlung_in_beleg_nr": rn})
     assert r.status_code == 200
     aid = r.json()["anzahlung_id"]
     r = client.get(f"/anzahlung/{aid}")
@@ -28,8 +28,8 @@ def test_flow(client):
     r = client.get("/anzahlung/offen")
     assert r.status_code == 200
     r2 = client.post("/verkauf/", json={})
-    rn2 = r2.json()["rechnungs_nr"]
-    r = client.post(f"/anzahlung/{aid}/aufloesen", json={"aufloesung_in_rech_nr": rn2})
+    rn2 = r2.json()["beleg_nr"]
+    r = client.post(f"/anzahlung/{aid}/aufloesen", json={"aufloesung_in_beleg_nr": rn2})
     assert r.status_code == 200
     r = client.get("/anzahlung/aufgeloest")
     assert r.status_code == 200

@@ -119,7 +119,7 @@ def abort_transaction(session: Session, transaction_id: int) -> TSETransaction:
     return row
 
 
-def sign_receipt(session, rechnungs_nr: int, gross_by_rate, ec_zahlung: bool,
+def sign_receipt(session, beleg_nr: int, gross_by_rate, ec_zahlung: bool,
                  user_id=None, transaction_id: int | None = None) -> None:
     """Sign one receipt and store its `tse_transaction` row.
 
@@ -137,7 +137,7 @@ def sign_receipt(session, rechnungs_nr: int, gross_by_rate, ec_zahlung: bool,
             finished = tse_client.finish_transaction(
                 row.transaction_number, PROCESS_TYPE, process_data
             )
-            row.rechnungs_nr = rechnungs_nr
+            row.beleg_nr = beleg_nr
             row.transaction_end = _end_after(row.transaction_start, finished.get("transaction_end"))
             row.process_type = PROCESS_TYPE
             row.process_data = process_data
@@ -150,7 +150,7 @@ def sign_receipt(session, rechnungs_nr: int, gross_by_rate, ec_zahlung: bool,
             signed = tse_client.create_transaction(PROCESS_TYPE, process_data, training)
             session.add(TSETransaction(
                 transaction_number=signed.get("transaction_number"),
-                rechnungs_nr=rechnungs_nr,
+                beleg_nr=beleg_nr,
                 training=training,
                 transaction_start=signed.get("transaction_start"),
                 transaction_end=_end_after(
@@ -166,4 +166,4 @@ def sign_receipt(session, rechnungs_nr: int, gross_by_rate, ec_zahlung: bool,
         session.commit()
     except Exception:
         session.rollback()
-        logger.exception("TSE signing of receipt %s failed", rechnungs_nr)
+        logger.exception("TSE signing of receipt %s failed", beleg_nr)

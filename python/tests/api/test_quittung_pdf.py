@@ -62,14 +62,14 @@ def _sell(client, session):
         "verkauf_details": [{"artikel_id": artikel.artikel_id, "stueckzahl": 2}],
     })
     assert r.status_code == 200
-    return r.json()["rechnungs_nr"]
+    return r.json()["beleg_nr"]
 
 
 def test_sale_creates_token_and_pdf(client, session, monkeypatch):
     monkeypatch.setenv("RECEIPT_NAME", "WELTLADEN BONN")
     nr = _sell(client, session)
     row = session.exec(
-        select(VerkaufPdf).where(VerkaufPdf.rechnungs_nr == nr)
+        select(VerkaufPdf).where(VerkaufPdf.beleg_nr == nr)
     ).one()
     assert len(row.token) >= 40
     assert row.uploaded_at is None
@@ -90,7 +90,7 @@ def test_pdf_contains_tse_qr_content(client, session, monkeypatch):
     nr = _sell(client, session)
 
     tx = session.exec(
-        select(TSETransaction).where(TSETransaction.rechnungs_nr == nr)
+        select(TSETransaction).where(TSETransaction.beleg_nr == nr)
     ).first()
     tx.tse_error = None
     tx.transaction_number = 7
@@ -104,8 +104,8 @@ def test_pdf_contains_tse_qr_content(client, session, monkeypatch):
     tag = AbrechnungTag(
         zeitpunkt=datetime.now(timezone.utc),
         zeitpunkt_real=datetime.now(timezone.utc),
-        rechnungs_nr_von=nr,
-        rechnungs_nr_bis=nr,
+        beleg_nr_von=nr,
+        beleg_nr_bis=nr,
     )
     tag.id = None
     session.add(tag)
@@ -127,7 +127,7 @@ def test_pdf_contains_tse_qr_content(client, session, monkeypatch):
     assert document.qr_content.endswith(";SIGNATUR;PUBLICKEY")
 
     row = session.exec(
-        select(VerkaufPdf).where(VerkaufPdf.rechnungs_nr == nr)
+        select(VerkaufPdf).where(VerkaufPdf.beleg_nr == nr)
     ).one()
     r = client.get(f"/quittung/{row.token}.pdf")
     assert r.status_code == 200

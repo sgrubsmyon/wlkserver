@@ -126,7 +126,7 @@ role is `403`.
 | `GET` | `/tse/transaction` | logged-in user | List TSE transactions with pagination, optionally for one receipt. |
 | `POST` | `/tse/transaction` | logged-in user | Sign a transaction on the TSE and store it. |
 | `POST` | `/tse/transaction/start` | logged-in user | Start the TSE transaction of a new basket (first article scanned). |
-| `GET` | `/tse/transaction/verkauf/{rechnungs_nr}` | logged-in user | All TSE transactions signed for one receipt. |
+| `GET` | `/tse/transaction/verkauf/{beleg_nr}` | logged-in user | All TSE transactions signed for one receipt. |
 | `GET` | `/tse/transaction/{transaction_id}` | logged-in user | Read one TSE transaction by id; 404 when it does not exist. |
 | `POST` | `/tse/transaction/{transaction_id}/abbruch` | logged-in user | Abort a started transaction: the sale did not happen (`AVBelegabbruch`). |
 | `POST` | `/tse/unblock` | admin | Repair a blocked Admin/TimeAdmin PIN with its PUK (recovery matrix). |
@@ -139,8 +139,8 @@ role is `403`.
 | `POST` | `/users/{user_id}/reset-password` | admin | Set a new password for a user without the old one (admin only). |
 | `GET` | `/verkauf/` | logged-in user | List receipts, optionally filtered by date range or storno flag. |
 | `POST` | `/verkauf/` | logged-in user | Book a sale and return the stored receipt (requires a logged-in user). |
-| `GET` | `/verkauf/{rechnungs_nr}` | logged-in user | Read one receipt by number; 404 when it does not exist. |
-| `POST` | `/verkauf/{rechnungs_nr}/storno` | logged-in user | Storno a receipt that is not yet part of a completed Tagesabschluss. |
+| `GET` | `/verkauf/{beleg_nr}` | logged-in user | Read one receipt by number; 404 when it does not exist. |
+| `POST` | `/verkauf/{beleg_nr}/storno` | logged-in user | Storno a receipt that is not yet part of a completed Tagesabschluss. |
 | `POST` | `/warenkorb/anzahlung` | logged-in user | Preview an Anzahlung (new deposit or resolving an open one). |
 | `POST` | `/warenkorb/hinzufuegen` | logged-in user | Add an article to the cart. |
 | `POST` | `/warenkorb/leergut` | logged-in user | Return the Pfand row of the given article with a negative price. |
@@ -381,8 +381,8 @@ the affected month/year, the count protocol and the DSFinV-K file write.
 | zeitpunkt | string | no |  |
 | zeitpunkt_real | string | no |  |
 | kassenstand_id | integer | no |  |
-| rechnungs_nr_von | integer | no |  |
-| rechnungs_nr_bis | integer | no |  |
+| beleg_nr_von | integer | no |  |
+| beleg_nr_bis | integer | no |  |
 | last_tse_sig_counter | integer | no |  |
 | zaehlprotokoll | object | no |  |
 
@@ -453,8 +453,8 @@ List installment rows, optionally filtered by the two receipt references.
 
 | Name | In | Type | Required | Constraints |
 |---|---|---|---|---|
-| anzahlung_in_rech_nr | query | integer | no |  |
-| aufloesung_in_rech_nr | query | integer | no |  |
+| anzahlung_in_beleg_nr | query | integer | no |  |
+| aufloesung_in_beleg_nr | query | integer | no |  |
 | offset | query | integer | no | default 0 |
 | limit | query | integer | no | max 100, default 100 |
 
@@ -470,9 +470,9 @@ List installment rows, optionally filtered by the two receipt references.
 
 Record a down payment for a receipt, optionally with its detail rows.
 
-Both referenced sales (`anzahlung_in_rech_nr` and, if given,
-`aufloesung_in_rech_nr`) must exist, otherwise the request fails with 400.
-Detail rows default their `rechnungs_nr` to the installment receipt.
+Both referenced sales (`anzahlung_in_beleg_nr` and, if given,
+`aufloesung_in_beleg_nr`) must exist, otherwise the request fails with 400.
+Detail rows default their `beleg_nr` to the installment receipt.
 
 **Access:** logged-in user
 
@@ -481,8 +481,8 @@ Detail rows default their `rechnungs_nr` to the installment receipt.
 | Field | Type | Required | Constraints |
 |---|---|---|---|
 | datum | string | no |  |
-| anzahlung_in_rech_nr | integer | yes |  |
-| aufloesung_in_rech_nr | integer | no |  |
+| anzahlung_in_beleg_nr | integer | yes |  |
+| aufloesung_in_beleg_nr | integer | no |  |
 | details | array of object | no |  |
 
 **Responses**
@@ -516,7 +516,7 @@ Append one installment detail row; sale and sale position must exist.
 
 | Field | Type | Required | Constraints |
 |---|---|---|---|
-| rechnungs_nr | integer | yes |  |
+| beleg_nr | integer | yes |  |
 | vd_id | integer | yes |  |
 | ges_preis | number | yes |  |
 
@@ -565,7 +565,7 @@ Read one installment row by id; 404 when it does not exist.
 
 Resolve an open installment by appending the resolution row.
 
-`aufloesung_in_rech_nr` (body or query) is required and must reference an
+`aufloesung_in_beleg_nr` (body or query) is required and must reference an
 existing sale; 400 otherwise. The original row is left untouched.
 
 **Access:** logged-in user
@@ -575,7 +575,7 @@ existing sale; 400 otherwise. The original row is left untouched.
 | Name | In | Type | Required | Constraints |
 |---|---|---|---|---|
 | anzahlung_id | path | integer | yes |  |
-| aufloesung_in_rech_nr | query | integer | no |  |
+| aufloesung_in_beleg_nr | query | integer | no |  |
 | datum | query | string | no |  |
 
 **Request body** (`application/json`)
@@ -583,7 +583,7 @@ existing sale; 400 otherwise. The original row is left untouched.
 | Field | Type | Required | Constraints |
 |---|---|---|---|
 | datum | string | no |  |
-| aufloesung_in_rech_nr | integer | yes |  |
+| aufloesung_in_beleg_nr | integer | yes |  |
 
 **Responses**
 
@@ -1422,7 +1422,7 @@ Import orders from an uploaded CSV and report how many were created.
 
 List cash drawer bookings, newest first.
 
-By default only manual bookings are returned; `rechnungen=true` also includes
+By default only manual bookings are returned; `belege=true` also includes
 the automatic entries written by sales and stornos.
 
 **Access:** logged-in user
@@ -1431,7 +1431,7 @@ the automatic entries written by sales and stornos.
 
 | Name | In | Type | Required | Constraints |
 |---|---|---|---|---|
-| rechnungen | query | boolean | no | default False |
+| belege | query | boolean | no | default False |
 | von | query | string | no |  |
 | bis | query | string | no |  |
 | offset | query | integer | no | default 0 |
@@ -1451,7 +1451,7 @@ Append a manual cash drawer booking and return it.
 
 Validates the new balance against the current one (Entnahme must not
 increase it, a withdrawal must not exceed the cash in the drawer) and inserts
-the row under `KASSENSTAND_LOCK`. A referenced `rechnungs_nr` must exist, and
+the row under `KASSENSTAND_LOCK`. A referenced `beleg_nr` must exist, and
 the booking user is taken from the body or the bearer token.
 
 **Access:** logged-in user
@@ -1464,7 +1464,7 @@ the booking user is taken from the body or the bearer token.
 | neuer_kassenstand | number | yes | min 0.0 |
 | manuell | boolean | no | default False |
 | entnahme | boolean | no | default False |
-| rechnungs_nr | integer | no |  |
+| beleg_nr | integer | no |  |
 | kommentar | string | no | max length 70 |
 
 **Responses**
@@ -2426,7 +2426,7 @@ List TSE transactions with pagination, optionally for one receipt.
 
 | Name | In | Type | Required | Constraints |
 |---|---|---|---|---|
-| rechnungs_nr | query | integer | no |  |
+| beleg_nr | query | integer | no |  |
 | offset | query | integer | no | default 0 |
 | limit | query | integer | no | max 100, default 100 |
 
@@ -2444,7 +2444,7 @@ Sign a transaction on the TSE and store it.
 
 Values missing from the payload are taken from the signing client (numbers,
 timestamps, signature counter, signature and error). A referenced
-`rechnungs_nr` must exist, otherwise the request fails with 400.
+`beleg_nr` must exist, otherwise the request fails with 400.
 
 **Access:** logged-in user
 
@@ -2453,7 +2453,7 @@ timestamps, signature counter, signature and error). A referenced
 | Field | Type | Required | Constraints |
 |---|---|---|---|
 | transaction_number | integer | no |  |
-| rechnungs_nr | integer | no |  |
+| beleg_nr | integer | no |  |
 | training | boolean | no | default False |
 | transaction_start | string | no |  |
 | transaction_end | string | no |  |
@@ -2484,7 +2484,7 @@ Start the TSE transaction of a new basket (first article scanned).
 | 200 | TSETransactionPublic |
 | 404 | Not found |
 
-### `GET /tse/transaction/verkauf/{rechnungs_nr}`
+### `GET /tse/transaction/verkauf/{beleg_nr}`
 
 All TSE transactions signed for one receipt.
 
@@ -2494,7 +2494,7 @@ All TSE transactions signed for one receipt.
 
 | Name | In | Type | Required | Constraints |
 |---|---|---|---|---|
-| rechnungs_nr | path | integer | yes |  |
+| beleg_nr | path | integer | yes |  |
 
 **Responses**
 
@@ -2786,7 +2786,7 @@ errors from `create_sale`.
 | kunde_gibt | number | no | min 0.0 |
 | user_id | integer | no |  |
 | storno_von | integer | no |  |
-| rechnung_rabatt_relativ | number | no | min 0.0, < 1.0 |
+| beleg_rabatt_relativ | number | no | min 0.0, < 1.0 |
 | gutschein_einloesung_nr | integer | no |  |
 | gutschein_einloesung_betrag | number | no | > 0.0 |
 | anzahlung_betrag | number | no | > 0.0 |
@@ -2802,7 +2802,7 @@ errors from `create_sale`.
 | 404 | Not found |
 | 422 | HTTPValidationError |
 
-### `GET /verkauf/{rechnungs_nr}`
+### `GET /verkauf/{beleg_nr}`
 
 Read one receipt by number; 404 when it does not exist.
 
@@ -2812,7 +2812,7 @@ Read one receipt by number; 404 when it does not exist.
 
 | Name | In | Type | Required | Constraints |
 |---|---|---|---|---|
-| rechnungs_nr | path | integer | yes |  |
+| beleg_nr | path | integer | yes |  |
 | include_details | query | boolean | no | default True |
 | include_mwst | query | boolean | no | default True |
 
@@ -2824,7 +2824,7 @@ Read one receipt by number; 404 when it does not exist.
 | 404 | Not found |
 | 422 | HTTPValidationError |
 
-### `POST /verkauf/{rechnungs_nr}/storno`
+### `POST /verkauf/{beleg_nr}/storno`
 
 Storno a receipt that is not yet part of a completed Tagesabschluss.
 
@@ -2837,7 +2837,7 @@ The shop can only refund in cash, so `cash_refund` defaults to true (see
 
 | Name | In | Type | Required | Constraints |
 |---|---|---|---|---|
-| rechnungs_nr | path | integer | yes |  |
+| beleg_nr | path | integer | yes |  |
 | cash_refund | query | boolean | no | default True |
 
 **Responses**
@@ -2869,7 +2869,7 @@ with `anzahlung_betrag`/`anzahlung_aufloesen_nr`.
 | positionen | array of object | yes |  |
 | betrag | number | no | > 0.0 |
 | aufloesen_nr | integer | no |  |
-| rechnung_rabatt_relativ | number | no |  |
+| beleg_rabatt_relativ | number | no |  |
 
 **Responses**
 
@@ -2933,7 +2933,7 @@ into the cart, only its deposit.
 Apply a discount and return the rows to display.
 
 Per article: returns the echoed article row (with `rabatt_absolut` for the
-sale payload) followed by its negative Rabatt rows. With `rechnung=true`
+sale payload) followed by its negative Rabatt rows. With `beleg=true`
 the discount applies to the whole receipt and returns one negative row per
 VAT rate, skipping articles that already carry a discount.
 
@@ -2945,7 +2945,7 @@ VAT rate, skipping articles that already carry a discount.
 |---|---|---|---|
 | positionen | array of object | yes |  |
 | rabatt | object | yes |  |
-| rechnung | boolean | no | default False |
+| beleg | boolean | no | default False |
 
 **Responses**
 

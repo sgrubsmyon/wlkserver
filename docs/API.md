@@ -69,7 +69,7 @@ to every caller.
 - **Filters:** `search_string` on the master-data lists; `aktiv_only`,
   `barcode`, `artikel_nr`, `lieferant_id`, `produktgruppen_id` on `/artikel`;
   `von`/`bis` ISO-8601 datetimes on `/verkauf` and `/bestellung`; `typ`
-  (`LM`/`KHW`/`IVT`) on `/bestellung`; `rechnungen` on `/kassenstand`;
+  (`LM`/`KHW`/`IVT`) on `/bestellung`; `belege` on `/kassenstand`;
   `desc=true` on the settlement lists.
 - **Money** is a JSON number in euros (stored as `DECIMAL(13,2)`); VAT rates are
   fractions (`0.19`). Clients display, they do not recalculate.
@@ -78,7 +78,7 @@ to every caller.
 - **No updates on bookkeeping tables.** `verkauf`, `verkauf_mwst`,
   `verkauf_details`, `kassenstand`, `gutschein`, `anzahlung` and the
   settlements are immutable. Correct with a storno (`POST
-  /verkauf/{rechnungs_nr}/storno`) or a new entry; a receipt inside a completed
+  /verkauf/{beleg_nr}/storno`) or a new entry; a receipt inside a completed
   Tagesabschluss cannot be stornoed (400).
 - **Concurrency:** keep the API at one worker. Voucher and cash-register
   updates are serialized with a process lock and `SELECT ... FOR UPDATE`.

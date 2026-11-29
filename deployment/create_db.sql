@@ -2,13 +2,15 @@
 -- wlkserver: create the MariaDB database from scratch
 -- ============================================================
 -- Base schema: ../git/mysql/generateDB.sql (Java POS schema)
--- plus migrations/01..07 already applied:
+-- plus migrations/01..08 already applied:
 --   * all datetimes are TIMESTAMP (UTC)
 --   * user accounts, login log and `user_id` attribution columns
 --   * voucher number counter
 --   * art.bio / art.vegan
 --   * no legacy `training_*` tables (training uses `kasse_training`)
 --   * receipt PDF token table (`verkauf_pdf`) with display/print state
+--   * sale numbers are `beleg_nr` (a sale at the counter is a Beleg, not a
+--     Rechnung; real invoices will be a separate feature)
 --
 -- WARNING: drops and recreates the databases `kasse` and `kasse_training`!
 --
@@ -129,18 +131,18 @@ CREATE TABLE rabattaktion (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8;
 
 CREATE TABLE verkauf (
-    rechnungs_nr INTEGER(10) UNSIGNED NOT NULL AUTO_INCREMENT,
+    beleg_nr INTEGER(10) UNSIGNED NOT NULL AUTO_INCREMENT,
     verkaufsdatum TIMESTAMP NOT NULL,
     storno_von INTEGER(10) UNSIGNED DEFAULT NULL,
     ec_zahlung BOOLEAN NOT NULL DEFAULT FALSE,
     kunde_gibt DECIMAL(13,2) DEFAULT NULL,
     user_id INTEGER(10) UNSIGNED DEFAULT NULL,
-    PRIMARY KEY (rechnungs_nr),
-    FOREIGN KEY (storno_von) REFERENCES verkauf(rechnungs_nr),
+    PRIMARY KEY (beleg_nr),
+    FOREIGN KEY (storno_von) REFERENCES verkauf(beleg_nr),
     FOREIGN KEY (user_id) REFERENCES `user`(user_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8;
 CREATE TABLE verkauf_pdf (
-    rechnungs_nr INTEGER(10) UNSIGNED NOT NULL,
+    beleg_nr INTEGER(10) UNSIGNED NOT NULL,
     token VARCHAR(64) NOT NULL,
     created_at TIMESTAMP NOT NULL,
     displayed_at TIMESTAMP NULL DEFAULT NULL,
@@ -149,22 +151,22 @@ CREATE TABLE verkauf_pdf (
     print_requested_at TIMESTAMP NULL DEFAULT NULL,
     print_printed_at TIMESTAMP NULL DEFAULT NULL,
     error TEXT DEFAULT NULL,
-    PRIMARY KEY (rechnungs_nr),
+    PRIMARY KEY (beleg_nr),
     UNIQUE KEY uq_verkauf_pdf_token (token),
-    FOREIGN KEY (rechnungs_nr) REFERENCES verkauf(rechnungs_nr)
+    FOREIGN KEY (beleg_nr) REFERENCES verkauf(beleg_nr)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8;
 
 CREATE TABLE verkauf_mwst (
-    rechnungs_nr INTEGER(10) UNSIGNED NOT NULL,
+    beleg_nr INTEGER(10) UNSIGNED NOT NULL,
     mwst_satz DECIMAL(6,5) NOT NULL,
     mwst_netto DECIMAL(13,2) NOT NULL,
     mwst_betrag DECIMAL(13,2) NOT NULL,
-    PRIMARY KEY (rechnungs_nr, mwst_satz),
-    FOREIGN KEY (rechnungs_nr) REFERENCES verkauf(rechnungs_nr)
+    PRIMARY KEY (beleg_nr, mwst_satz),
+    FOREIGN KEY (beleg_nr) REFERENCES verkauf(beleg_nr)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8;
 CREATE TABLE verkauf_details (
     vd_id INTEGER(10) UNSIGNED NOT NULL AUTO_INCREMENT,
-    rechnungs_nr INTEGER(10) UNSIGNED NOT NULL,
+    beleg_nr INTEGER(10) UNSIGNED NOT NULL,
     position SMALLINT(5) UNSIGNED DEFAULT NULL,
     artikel_id INTEGER(10) UNSIGNED DEFAULT NULL,
     rabatt_id INTEGER(10) UNSIGNED DEFAULT NULL,
@@ -172,7 +174,7 @@ CREATE TABLE verkauf_details (
     ges_preis DECIMAL(13,2) NOT NULL,
     mwst_satz DECIMAL(6,5) NOT NULL,
     PRIMARY KEY (vd_id),
-    FOREIGN KEY (rechnungs_nr) REFERENCES verkauf(rechnungs_nr),
+    FOREIGN KEY (beleg_nr) REFERENCES verkauf(beleg_nr),
     FOREIGN KEY (artikel_id) REFERENCES artikel(artikel_id),
     FOREIGN KEY (rabatt_id) REFERENCES rabattaktion(rabatt_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8;
@@ -183,32 +185,32 @@ CREATE TABLE kassenstand (
     neuer_kassenstand DECIMAL(13,2) NOT NULL,
     manuell BOOLEAN NOT NULL DEFAULT FALSE,
     entnahme BOOLEAN NOT NULL DEFAULT FALSE,
-    rechnungs_nr INTEGER(10) UNSIGNED DEFAULT NULL,
+    beleg_nr INTEGER(10) UNSIGNED DEFAULT NULL,
     kommentar VARCHAR(70),
     user_id INTEGER(10) UNSIGNED DEFAULT NULL,
     PRIMARY KEY (kassenstand_id),
-    FOREIGN KEY (rechnungs_nr) REFERENCES verkauf(rechnungs_nr),
+    FOREIGN KEY (beleg_nr) REFERENCES verkauf(beleg_nr),
     FOREIGN KEY (user_id) REFERENCES `user`(user_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8;
 
 CREATE TABLE anzahlung (
     anzahlung_id INTEGER(10) UNSIGNED NOT NULL AUTO_INCREMENT,
     datum TIMESTAMP NOT NULL,
-    anzahlung_in_rech_nr INTEGER(10) UNSIGNED NOT NULL,
-    aufloesung_in_rech_nr INTEGER(10) UNSIGNED DEFAULT NULL,
+    anzahlung_in_beleg_nr INTEGER(10) UNSIGNED NOT NULL,
+    aufloesung_in_beleg_nr INTEGER(10) UNSIGNED DEFAULT NULL,
     user_id INTEGER(10) UNSIGNED DEFAULT NULL,
     PRIMARY KEY (anzahlung_id),
-    FOREIGN KEY (anzahlung_in_rech_nr) REFERENCES verkauf(rechnungs_nr),
-    FOREIGN KEY (aufloesung_in_rech_nr) REFERENCES verkauf(rechnungs_nr),
+    FOREIGN KEY (anzahlung_in_beleg_nr) REFERENCES verkauf(beleg_nr),
+    FOREIGN KEY (aufloesung_in_beleg_nr) REFERENCES verkauf(beleg_nr),
     FOREIGN KEY (user_id) REFERENCES `user`(user_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8;
 CREATE TABLE anzahlung_details (
     ad_id INTEGER(10) UNSIGNED NOT NULL AUTO_INCREMENT,
-    rechnungs_nr INTEGER(10) UNSIGNED NOT NULL,
+    beleg_nr INTEGER(10) UNSIGNED NOT NULL,
     vd_id INTEGER(10) UNSIGNED NOT NULL,
     ges_preis DECIMAL(13,2) NOT NULL,
     PRIMARY KEY (ad_id),
-    FOREIGN KEY (rechnungs_nr) REFERENCES verkauf_details(rechnungs_nr),
+    FOREIGN KEY (beleg_nr) REFERENCES verkauf_details(beleg_nr),
     FOREIGN KEY (vd_id) REFERENCES verkauf_details(vd_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8;
 
@@ -251,14 +253,14 @@ CREATE TABLE abrechnung_tag (
     zeitpunkt TIMESTAMP NOT NULL,
     zeitpunkt_real TIMESTAMP NOT NULL,
     kassenstand_id INTEGER(10) UNSIGNED DEFAULT NULL,
-    rechnungs_nr_von INTEGER(10) UNSIGNED NOT NULL,
-    rechnungs_nr_bis INTEGER(10) UNSIGNED NOT NULL,
+    beleg_nr_von INTEGER(10) UNSIGNED NOT NULL,
+    beleg_nr_bis INTEGER(10) UNSIGNED NOT NULL,
     last_tse_sig_counter INTEGER(10) DEFAULT NULL,
     user_id INTEGER(10) UNSIGNED DEFAULT NULL,
     PRIMARY KEY (id),
     FOREIGN KEY (kassenstand_id) REFERENCES kassenstand(kassenstand_id),
-    FOREIGN KEY (rechnungs_nr_von) REFERENCES verkauf(rechnungs_nr),
-    FOREIGN KEY (rechnungs_nr_bis) REFERENCES verkauf(rechnungs_nr),
+    FOREIGN KEY (beleg_nr_von) REFERENCES verkauf(beleg_nr),
+    FOREIGN KEY (beleg_nr_bis) REFERENCES verkauf(beleg_nr),
     FOREIGN KEY (user_id) REFERENCES `user`(user_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8;
 CREATE TABLE abrechnung_tag_mwst (
@@ -380,7 +382,7 @@ CREATE TABLE bestellung_details (
 CREATE TABLE tse_transaction (
     transaction_id INTEGER(10) UNSIGNED NOT NULL AUTO_INCREMENT,
     transaction_number INTEGER(10) UNSIGNED DEFAULT NULL,
-    rechnungs_nr INTEGER(10) UNSIGNED DEFAULT NULL,
+    beleg_nr INTEGER(10) UNSIGNED DEFAULT NULL,
     training BOOLEAN NOT NULL DEFAULT FALSE,
     transaction_start CHAR(29) DEFAULT NULL,
     transaction_end CHAR(29) DEFAULT NULL,
@@ -392,7 +394,7 @@ CREATE TABLE tse_transaction (
     user_id INTEGER(10) UNSIGNED DEFAULT NULL,
     PRIMARY KEY (transaction_id),
     -- If planning to use method `getTransactionByTxNumber()`, can also create index on column `transaction_number`
-    FOREIGN KEY (rechnungs_nr) REFERENCES verkauf(rechnungs_nr),
+    FOREIGN KEY (beleg_nr) REFERENCES verkauf(beleg_nr),
     FOREIGN KEY (user_id) REFERENCES `user`(user_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8;
 -- tx start and end times are prepared in format '2021-01-17T19:13:45.000+01:00' in Java,
@@ -436,7 +438,7 @@ INSERT INTO `produktgruppe` (`produktgruppen_id`, `toplevel_id`, `sub_id`, `subs
 INSERT INTO `produktgruppe` (`produktgruppen_id`, `toplevel_id`, `sub_id`, `subsub_id`, `produktgruppen_name`, `mwst_id`, `pfand_id`, `std_einheit`, `n_artikel`, `n_artikel_rekursiv`, `aktiv`) VALUES (12,1,3,NULL,'Sonstiges 19% MwSt',3,NULL,NULL,NULL,NULL,1);
 
 INSERT INTO `artikel` (`artikel_id`, `produktgruppen_id`, `lieferant_id`, `artikel_nr`, `artikel_name`, `kurzname`, `menge`, `einheit`, `barcode`, `herkunft`, `vpe`, `setgroesse`, `vk_preis`, `empf_vk_preis`, `ek_rabatt`, `ek_preis`, `variabler_preis`, `sortiment`, `lieferbar`, `beliebtheit`, `bestand`, `von`, `bis`, `aktiv`) VALUES (1,2,1,'RABATT1','Manueller Rabatt','Rabatt',NULL,NULL,NULL,NULL,NULL,1,NULL,NULL,NULL,NULL,1,1,0,0,NULL,NULL,NULL,1);
-INSERT INTO `artikel` (`artikel_id`, `produktgruppen_id`, `lieferant_id`, `artikel_nr`, `artikel_name`, `kurzname`, `menge`, `einheit`, `barcode`, `herkunft`, `vpe`, `setgroesse`, `vk_preis`, `empf_vk_preis`, `ek_rabatt`, `ek_preis`, `variabler_preis`, `sortiment`, `lieferbar`, `beliebtheit`, `bestand`, `von`, `bis`, `aktiv`) VALUES (2,2,1,'RABATT2','Rabatt auf Rechnung','Rabatt',NULL,NULL,NULL,NULL,NULL,1,NULL,NULL,NULL,NULL,1,1,0,0,NULL,NULL,NULL,1);
+INSERT INTO `artikel` (`artikel_id`, `produktgruppen_id`, `lieferant_id`, `artikel_nr`, `artikel_name`, `kurzname`, `menge`, `einheit`, `barcode`, `herkunft`, `vpe`, `setgroesse`, `vk_preis`, `empf_vk_preis`, `ek_rabatt`, `ek_preis`, `variabler_preis`, `sortiment`, `lieferbar`, `beliebtheit`, `bestand`, `von`, `bis`, `aktiv`) VALUES (2,2,1,'RABATT2','Rabatt auf Beleg','Rabatt',NULL,NULL,NULL,NULL,NULL,1,NULL,NULL,NULL,NULL,1,1,0,0,NULL,NULL,NULL,1);
 INSERT INTO `artikel` (`artikel_id`, `produktgruppen_id`, `lieferant_id`, `artikel_nr`, `artikel_name`, `kurzname`, `menge`, `einheit`, `barcode`, `herkunft`, `vpe`, `setgroesse`, `vk_preis`, `empf_vk_preis`, `ek_rabatt`, `ek_preis`, `variabler_preis`, `sortiment`, `lieferbar`, `beliebtheit`, `bestand`, `von`, `bis`, `aktiv`) VALUES (3,2,1,'ANPASSUNG','Manuelle Preisanpassung','Preisanpassung',NULL,NULL,NULL,NULL,NULL,1,NULL,NULL,NULL,NULL,1,1,0,0,NULL,NULL,NULL,1);
 INSERT INTO `artikel` (`artikel_id`, `produktgruppen_id`, `lieferant_id`, `artikel_nr`, `artikel_name`, `kurzname`, `menge`, `einheit`, `barcode`, `herkunft`, `vpe`, `setgroesse`, `vk_preis`, `empf_vk_preis`, `ek_rabatt`, `ek_preis`, `variabler_preis`, `sortiment`, `lieferbar`, `beliebtheit`, `bestand`, `von`, `bis`, `aktiv`) VALUES (4,2,1,'ANZAHLUNG','Anzahlung','Anzahlung',NULL,NULL,NULL,NULL,NULL,1,NULL,NULL,NULL,NULL,1,1,0,0,NULL,NULL,NULL,1);
 INSERT INTO `artikel` (`artikel_id`, `produktgruppen_id`, `lieferant_id`, `artikel_nr`, `artikel_name`, `kurzname`, `menge`, `einheit`, `barcode`, `herkunft`, `vpe`, `setgroesse`, `vk_preis`, `empf_vk_preis`, `ek_rabatt`, `ek_preis`, `variabler_preis`, `sortiment`, `lieferbar`, `beliebtheit`, `bestand`, `von`, `bis`, `aktiv`) VALUES (5,2,1,'ANZAHLAUFLOES','Anzahlungsauflösung','Anzahl.auflös.',NULL,NULL,NULL,NULL,NULL,1,NULL,NULL,NULL,NULL,1,1,0,0,NULL,NULL,NULL,1);

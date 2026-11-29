@@ -148,12 +148,12 @@ def export_abrechnung_to_csv(session: Session) -> str:
     rows = session.exec(select(AbrechnungTag)).all()
     buf = io.StringIO()
     writer = csv.writer(buf)
-    writer.writerow(["abrechnung_tag_id", "zeitpunkt", "rechnungs_nr_von", "rechnungs_nr_bis", "kassenstand_id", "mwst_satz", "mwst_netto", "mwst_betrag", "bar_brutto"])
+    writer.writerow(["abrechnung_tag_id", "zeitpunkt", "beleg_nr_von", "beleg_nr_bis", "kassenstand_id", "mwst_satz", "mwst_netto", "mwst_betrag", "bar_brutto"])
     for a in rows:
         mwsts = session.exec(select(AbrechnungTagMwst).where(AbrechnungTagMwst.id == a.id)).all()
         if mwsts:
             for m in mwsts:
-                writer.writerow([a.id, a.zeitpunkt, a.rechnungs_nr_von, a.rechnungs_nr_bis, a.kassenstand_id, m.mwst_satz, m.mwst_netto, m.mwst_betrag, m.bar_brutto])
+                writer.writerow([a.id, a.zeitpunkt, a.beleg_nr_von, a.beleg_nr_bis, a.kassenstand_id, m.mwst_satz, m.mwst_netto, m.mwst_betrag, m.bar_brutto])
         else:
-            writer.writerow([a.id, a.zeitpunkt, a.rechnungs_nr_von, a.rechnungs_nr_bis, a.kassenstand_id, None, None, None, None])
+            writer.writerow([a.id, a.zeitpunkt, a.beleg_nr_von, a.beleg_nr_bis, a.kassenstand_id, None, None, None, None])
     return buf.getvalue()

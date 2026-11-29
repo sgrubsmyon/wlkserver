@@ -86,11 +86,11 @@ def _make_tar_bytes(name: str) -> bytes:
     return buf.getvalue()
 
 
-@router.get("/transaction/verkauf/{rechnungs_nr}")
-def read_tse_transactions_for_verkauf(rechnungs_nr: int, session: SessionDep) -> list[TSETransactionPublic]:
+@router.get("/transaction/verkauf/{beleg_nr}")
+def read_tse_transactions_for_verkauf(beleg_nr: int, session: SessionDep) -> list[TSETransactionPublic]:
     """All TSE transactions signed for one receipt."""
     rows = session.exec(
-        select(TSETransaction).where(TSETransaction.rechnungs_nr == rechnungs_nr)
+        select(TSETransaction).where(TSETransaction.beleg_nr == beleg_nr)
     ).all()
     return [TSETransactionPublic.model_validate(r) for r in rows]
 
@@ -98,14 +98,14 @@ def read_tse_transactions_for_verkauf(rechnungs_nr: int, session: SessionDep) ->
 @router.get("/transaction")
 def read_tse_transactions(
     session: SessionDep,
-    rechnungs_nr: Optional[int] = None,
+    beleg_nr: Optional[int] = None,
     offset: int = 0,
     limit: Annotated[int, Query(le=100)] = 100,
 ) -> list[TSETransactionPublic]:
     """List TSE transactions with pagination, optionally for one receipt."""
     selection = select(TSETransaction)
-    if rechnungs_nr is not None:
-        selection = selection.where(TSETransaction.rechnungs_nr == rechnungs_nr)
+    if beleg_nr is not None:
+        selection = selection.where(TSETransaction.beleg_nr == beleg_nr)
     rows = paginate(session, selection, offset, limit, TSETransaction.transaction_id)
     return [TSETransactionPublic.model_validate(r) for r in rows]
 
@@ -125,10 +125,10 @@ def create_tse_transaction(payload: TSETransactionCreate, session: SessionDep, c
 
     Values missing from the payload are taken from the signing client (numbers,
     timestamps, signature counter, signature and error). A referenced
-    `rechnungs_nr` must exist, otherwise the request fails with 400.
+    `beleg_nr` must exist, otherwise the request fails with 400.
     """
-    if payload.rechnungs_nr is not None:
-        v = session.get(Verkauf, payload.rechnungs_nr)
+    if payload.beleg_nr is not None:
+        v = session.get(Verkauf, payload.beleg_nr)
         if not v:
             raise HTTPException(status_code=400, detail="Verkauf not found")
     user_id = payload.user_id if hasattr(payload, "user_id") else None
@@ -145,7 +145,7 @@ def create_tse_transaction(payload: TSETransactionCreate, session: SessionDep, c
     )
     new_t = TSETransaction(
         transaction_number=payload.transaction_number if payload.transaction_number is not None else signed["transaction_number"],
-        rechnungs_nr=payload.rechnungs_nr,
+        beleg_nr=payload.beleg_nr,
         training=payload.training,
         transaction_start=payload.transaction_start if payload.transaction_start is not None else signed["transaction_start"],
         transaction_end=payload.transaction_end if payload.transaction_end is not None else signed["transaction_end"],

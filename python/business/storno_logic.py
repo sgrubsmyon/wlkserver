@@ -32,18 +32,18 @@ def can_storno(verkauf: Verkauf, session: Optional[Session] = None) -> tuple[boo
     if getattr(verkauf, "storno_von", None) is not None:
         return False, "Cannot storno a storno"
     if session is not None:
-        existing = storno_of(session, verkauf.rechnungs_nr)
+        existing = storno_of(session, verkauf.beleg_nr)
         if existing is not None:
             return False, "This Verkauf already has a storno"
         settled = session.exec(
             select(AbrechnungTag).where(
-                AbrechnungTag.rechnungs_nr_von <= verkauf.rechnungs_nr,
-                AbrechnungTag.rechnungs_nr_bis >= verkauf.rechnungs_nr,
+                AbrechnungTag.beleg_nr_von <= verkauf.beleg_nr,
+                AbrechnungTag.beleg_nr_bis >= verkauf.beleg_nr,
             )
         ).first()
         if settled is not None:
             return False, (
-                f"Verkauf {verkauf.rechnungs_nr} is already part of the completed "
+                f"Verkauf {verkauf.beleg_nr} is already part of the completed "
                 f"Tagesabschluss {settled.id} and can no longer be storniert"
             )
     return True, ""
@@ -56,16 +56,16 @@ def validate_storno(*args, **kwargs):
     not be storniert. Accepts session and receipt number in either order.
     """
     session = kwargs.get('session')
-    rechnungs_nr = kwargs.get('rechnungs_nr')
-    if session is None or rechnungs_nr is None:
+    beleg_nr = kwargs.get('beleg_nr')
+    if session is None or beleg_nr is None:
         if len(args) >= 2:
             if isinstance(args[0], Session):
-                session, rechnungs_nr = args[0], args[1]
+                session, beleg_nr = args[0], args[1]
             elif isinstance(args[1], Session):
-                rechnungs_nr, session = args[0], args[1]
+                beleg_nr, session = args[0], args[1]
             else:
-                rechnungs_nr, session = args[0], args[1]
-    original = session.get(Verkauf, rechnungs_nr)
+                beleg_nr, session = args[0], args[1]
+    original = session.get(Verkauf, beleg_nr)
     if not original:
         raise NotFoundError(detail="Original Verkauf not found")
     ok, msg = can_storno(original, session)
@@ -73,24 +73,24 @@ def validate_storno(*args, **kwargs):
         raise DomainError(detail=msg)
     return original
 
-def invert_detail(detail: VerkaufDetails, storno_rechnungs_nr: int) -> VerkaufDetails:
+def invert_detail(detail: VerkaufDetails, storno_beleg_nr: int) -> VerkaufDetails:
     """Mirror one sale position: negative quantity and negative price."""
     inv = VerkaufDetails(
         position=detail.position,
         stueckzahl=-detail.stueckzahl,
         ges_preis=-detail.ges_preis if detail.ges_preis is not None else None,
         mwst_satz=detail.mwst_satz,
-        rechnungs_nr=storno_rechnungs_nr,
+        beleg_nr=storno_beleg_nr,
         artikel_id=detail.artikel_id,
         rabatt_id=detail.rabatt_id,
     )
     return inv
 
 
-def invert_mwst(mwst: VerkaufMwst, storno_rechnungs_nr: int) -> VerkaufMwst:
+def invert_mwst(mwst: VerkaufMwst, storno_beleg_nr: int) -> VerkaufMwst:
     """Mirror one VAT row: negative net and tax amounts."""
     inv = VerkaufMwst(
-        rechnungs_nr=storno_rechnungs_nr,
+        beleg_nr=storno_beleg_nr,
         mwst_satz=mwst.mwst_satz,
         mwst_netto=-mwst.mwst_netto,
         mwst_betrag=-mwst.mwst_betrag,
@@ -107,20 +107,20 @@ def create_storno(*args, **kwargs):
     any error so no half-written storno remains.
     """
     session = kwargs.get("session")
-    rechnungs_nr = kwargs.get("rechnungs_nr")
-    if session is None or rechnungs_nr is None:
+    beleg_nr = kwargs.get("beleg_nr")
+    if session is None or beleg_nr is None:
         if len(args) >= 2:
             if isinstance(args[0], Session):
-                session, rechnungs_nr = args[0], args[1]
+                session, beleg_nr = args[0], args[1]
             elif isinstance(args[1], Session):
-                rechnungs_nr, session = args[0], args[1]
+                beleg_nr, session = args[0], args[1]
             else:
-                session, rechnungs_nr = args[0], args[1]
+                session, beleg_nr = args[0], args[1]
     user_id = kwargs.get("user_id")
     # `commit=False` lets the caller (the storno endpoint) book the whole storno -
     # receipt, voucher/installment reversal and cash payout - in one transaction.
     commit = kwargs.get("commit", True)
-    original = validate_storno(rechnungs_nr, session)
+    original = validate_storno(beleg_nr, session)
     # The storno receipt mirrors the original payment mode (Java
     # HeutigeRechnungen.insertStornoIntoVerkauf: ec_zahlung = !zahlMod.equals("Bar")).
     # Whether the customer is paid out in cash is decided by the caller.
@@ -128,18 +128,18 @@ def create_storno(*args, **kwargs):
         verkaufsdatum=datetime.now(timezone.utc),
         ec_zahlung=original.ec_zahlung,
         kunde_gibt=None,
-        storno_von=rechnungs_nr,
+        storno_von=beleg_nr,
         user_id=user_id,
     )
-    storno_sale.rechnungs_nr = None
+    storno_sale.beleg_nr = None
     session.add(storno_sale)
     try:
-        session.flush()  # assigns the new rechnungs_nr without committing
+        session.flush()  # assigns the new beleg_nr without committing
         for d in original.verkauf_details or []:
-            session.add(invert_detail(d, storno_sale.rechnungs_nr))
+            session.add(invert_detail(d, storno_sale.beleg_nr))
         for m in original.verkauf_mwst or []:
-            session.add(invert_mwst(m, storno_sale.rechnungs_nr))
-        add_receipt_pdf(session, storno_sale.rechnungs_nr, storno_sale.verkaufsdatum)
+            session.add(invert_mwst(m, storno_sale.beleg_nr))
+        add_receipt_pdf(session, storno_sale.beleg_nr, storno_sale.verkaufsdatum)
         session.flush()
         if commit:
             session.commit()
@@ -188,19 +188,19 @@ def handle_storno_installment(session: Session, original: Verkauf, commit: bool 
     from sqlmodel import select
     open_anz = session.exec(
         select(Anzahlung).where(
-            Anzahlung.anzahlung_in_rech_nr == original.rechnungs_nr,
-            Anzahlung.aufloesung_in_rech_nr.is_(None),
+            Anzahlung.anzahlung_in_beleg_nr == original.beleg_nr,
+            Anzahlung.aufloesung_in_beleg_nr.is_(None),
         )
     ).all()
     # Find the storno sale created for original
     from ..models import Verkauf
-    storno_sale = storno_of(session, original.rechnungs_nr)
-    target_nr = storno_sale.rechnungs_nr if storno_sale is not None else original.rechnungs_nr
+    storno_sale = storno_of(session, original.beleg_nr)
+    target_nr = storno_sale.beleg_nr if storno_sale is not None else original.beleg_nr
     for a in open_anz:
         new_a = Anzahlung(
             datum=datetime.now(timezone.utc),
-            anzahlung_in_rech_nr=a.anzahlung_in_rech_nr,
-            aufloesung_in_rech_nr=target_nr,
+            anzahlung_in_beleg_nr=a.anzahlung_in_beleg_nr,
+            aufloesung_in_beleg_nr=target_nr,
         )
         new_a.anzahlung_id = None
         session.add(new_a)
@@ -214,7 +214,7 @@ storno_verkauf_logic = create_storno
 
 def storno_sale(
     session: Session,
-    rechnungs_nr: int,
+    beleg_nr: int,
     user_id=None,
     cash_refund: bool = True,
 ) -> Verkauf:
@@ -230,7 +230,7 @@ def storno_sale(
     )
     from .voucher_logic import VOUCHER_LOCK
 
-    original = session.get(Verkauf, rechnungs_nr)
+    original = session.get(Verkauf, beleg_nr)
     if not original:
         raise NotFoundError(detail="Verkauf not found")
     payout_cash = (not original.ec_zahlung) or cash_refund
@@ -242,13 +242,13 @@ def storno_sale(
             locks.enter_context(VOUCHER_LOCK)
             if payout_cash:
                 locks.enter_context(KASSENSTAND_LOCK)
-            storno = create_storno(session, rechnungs_nr, user_id=user_id, commit=False)
+            storno = create_storno(session, beleg_nr, user_id=user_id, commit=False)
             handle_storno_voucher(session, original, commit=False)
             handle_storno_installment(session, original, commit=False)
             if payout_cash:
                 update_kassenstand_for_sale(
                     session=session,
-                    rechnungs_nr=storno.rechnungs_nr,
+                    beleg_nr=storno.beleg_nr,
                     kommentar="Storno",
                     commit=False,
                     lock=False,
@@ -264,10 +264,10 @@ def storno_sale(
     gross = {
         row.mwst_satz: _to_decimal(row.mwst_netto) + _to_decimal(row.mwst_betrag)
         for row in session.exec(
-            select(VerkaufMwst).where(VerkaufMwst.rechnungs_nr == storno.rechnungs_nr)
+            select(VerkaufMwst).where(VerkaufMwst.beleg_nr == storno.beleg_nr)
         ).all()
     }
-    sign_receipt(session, storno.rechnungs_nr, gross, False, user_id)  # refund always "Bar"
+    sign_receipt(session, storno.beleg_nr, gross, False, user_id)  # refund always "Bar"
     return storno
 
 

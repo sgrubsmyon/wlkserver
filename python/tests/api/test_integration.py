@@ -67,13 +67,13 @@ def test_complete_sale_to_year_settlement_workflow(client, session):
         "verkauf_details": [{"artikel_id": a.artikel_id, "stueckzahl": 2}],
     })
     assert r.status_code == 200
-    nr = r.json()["rechnungs_nr"]
+    nr = r.json()["beleg_nr"]
 
     # 2. the sale created a cash-register entry
     r = client.get("/kassenstand/aktuell")
     assert r.status_code == 200
     assert r.json()["neuer_kassenstand"] == 20.0
-    assert r.json()["rechnungs_nr"] == nr
+    assert r.json()["beleg_nr"] == nr
 
     # 3. daily settlement aggregates the sale
     r = client.post("/abrechnung/tag/", json={})
@@ -82,7 +82,7 @@ def test_complete_sale_to_year_settlement_workflow(client, session):
     r = client.get(f"/abrechnung/tag/{tag_id}")
     assert r.status_code == 200
     tag = r.json()
-    assert tag["rechnungs_nr_von"] == nr
+    assert tag["beleg_nr_von"] == nr
     assert len(tag["mwst"]) == 1
     assert float(tag["mwst"][0]["bar_brutto"]) == 20.0
     assert float(tag["mwst"][0]["mwst_betrag"]) == 3.19
@@ -136,7 +136,7 @@ def test_storno_reverses_voucher_installment_and_cash(client, session):
         "verkauf_details": [{"artikel_id": gutschein_artikel.artikel_id, "stueckzahl": 1}],
     })
     assert r.status_code == 200
-    nr = r.json()["rechnungs_nr"]
+    nr = r.json()["beleg_nr"]
 
     # selling a GUTSCHEIN article creates a voucher with the sale value
     gutscheine = client.get("/gutschein/").json()
@@ -145,7 +145,7 @@ def test_storno_reverses_voucher_installment_and_cash(client, session):
     assert len(client.get("/gutschein/ausstehend").json()) == 1
 
     # open installment linked to the sale
-    r = client.post("/anzahlung/", json={"anzahlung_in_rech_nr": nr})
+    r = client.post("/anzahlung/", json={"anzahlung_in_beleg_nr": nr})
     assert r.status_code == 200
     assert len(client.get("/anzahlung/offen").json()) == 1
 
@@ -248,7 +248,7 @@ def test_concurrent_sales_are_consistent(tmp_path):
         app.dependency_overrides.clear()
 
     assert [r.status_code for r in responses] == [200] * 4
-    assert len({r.json()["rechnungs_nr"] for r in responses}) == 4
+    assert len({r.json()["beleg_nr"] for r in responses}) == 4
 
     with Session(engine) as s:
         assert len(s.exec(select(Verkauf)).all()) == 4

@@ -71,7 +71,7 @@ what the Java POS happened to do?
   environment); an invalid value aborts startup. It only affects receipts created from
   then on, because the result is stored in `verkauf_mwst`.
 - **Invoices are always vertical by law** (BR-CO-17). When an invoice generator is
-  added, it must call `calculate_mwst_values_in_rechnung(..., method="vertical")`
+  added, it must call `calculate_mwst_values_in_beleg(..., method="vertical")`
   explicitly instead of relying on the receipt setting.
 - Do not mix methods within one document.
 - Cash rounding to 5 cents is **not** required in Germany (1- and 2-cent coins are

@@ -38,14 +38,14 @@ def _seed_verkauf(session, nummer, ges_preis=10.0, mwst_satz=0.19, ec=False,
         kunde_gibt=kunde_gibt,
         user_id=user_id,
     )
-    v.rechnungs_nr = nummer
+    v.beleg_nr = nummer
     session.add(v)
     session.add(VerkaufDetails(
         position=1, stueckzahl=1, ges_preis=ges_preis, mwst_satz=mwst_satz,
-        rechnungs_nr=nummer,
+        beleg_nr=nummer,
     ))
     session.add(VerkaufMwst(
-        rechnungs_nr=nummer, mwst_satz=mwst_satz,
+        beleg_nr=nummer, mwst_satz=mwst_satz,
         mwst_netto=ges_preis - mwst_betrag, mwst_betrag=mwst_betrag,
     ))
     session.commit()
@@ -56,8 +56,8 @@ def _settle(session, bis):
     row = AbrechnungTag(
         zeitpunkt=datetime.now(timezone.utc),
         zeitpunkt_real=datetime.now(timezone.utc),
-        rechnungs_nr_von=1,
-        rechnungs_nr_bis=bis,
+        beleg_nr_von=1,
+        beleg_nr_bis=bis,
     )
     row.id = None
     session.add(row)
@@ -72,7 +72,7 @@ def test_uebersicht_splits_at_last_settlement(client, session):
                   user_id=user.user_id, mwst_betrag=0.33)
 
     body = client.get("/verkauf/uebersicht", params={"nur_heute": True}).json()
-    assert [row["rechnungs_nr"] for row in body] == [2, 1]
+    assert [row["beleg_nr"] for row in body] == [2, 1]
     assert body[1]["summe"] == 10.0
     assert body[1]["mwst_19"] == 1.6
     assert body[1]["username"] == "test"
@@ -83,9 +83,9 @@ def test_uebersicht_splits_at_last_settlement(client, session):
 
     _settle(session, bis=1)
     old = client.get("/verkauf/uebersicht", params={"nur_heute": False}).json()
-    assert [row["rechnungs_nr"] for row in old] == [1]
+    assert [row["beleg_nr"] for row in old] == [1]
     today = client.get("/verkauf/uebersicht", params={"nur_heute": True}).json()
-    assert [row["rechnungs_nr"] for row in today] == [2]
+    assert [row["beleg_nr"] for row in today] == [2]
 
 
 def test_sale_details_carry_article_number_and_supplier(client, session):
@@ -115,11 +115,11 @@ def test_sale_details_carry_article_number_and_supplier(client, session):
     session.refresh(v)
     session.add(VerkaufDetails(
         position=1, stueckzahl=2, ges_preis=4.0, mwst_satz=0.19,
-        rechnungs_nr=v.rechnungs_nr, artikel_id=artikel.artikel_id,
+        beleg_nr=v.beleg_nr, artikel_id=artikel.artikel_id,
     ))
     session.commit()
 
-    detail = client.get(f"/verkauf/{v.rechnungs_nr}").json()["verkauf_details"][0]
+    detail = client.get(f"/verkauf/{v.beleg_nr}").json()["verkauf_details"][0]
     assert detail["artikel_nr"] == "A1"
     assert detail["lieferant_kurzname"] == "HOF"
     assert detail["artikel_vk_preis"] == 2.0
@@ -157,11 +157,11 @@ def test_sale_details_mark_pfand_rows(client, session):
     session.refresh(v)
     session.add(VerkaufDetails(
         position=1, stueckzahl=1, ges_preis=1.0, mwst_satz=0.19,
-        rechnungs_nr=v.rechnungs_nr, artikel_id=bottle.artikel_id,
+        beleg_nr=v.beleg_nr, artikel_id=bottle.artikel_id,
     ))
     session.commit()
 
-    detail = client.get(f"/verkauf/{v.rechnungs_nr}").json()["verkauf_details"][0]
+    detail = client.get(f"/verkauf/{v.beleg_nr}").json()["verkauf_details"][0]
     assert detail["ist_pfand"] is True
 
 
@@ -194,7 +194,7 @@ def test_sale_detail_resolves_redeemed_voucher_number(client, session):
     session.refresh(v)
     detail = VerkaufDetails(
         position=1, stueckzahl=1, ges_preis=-5.0, mwst_satz=0.0,
-        rechnungs_nr=v.rechnungs_nr, artikel_id=einloesung.artikel_id,
+        beleg_nr=v.beleg_nr, artikel_id=einloesung.artikel_id,
     )
     session.add(detail)
     session.commit()
@@ -205,7 +205,7 @@ def test_sale_detail_resolves_redeemed_voucher_number(client, session):
     ))
     session.commit()
 
-    body = client.get(f"/verkauf/{v.rechnungs_nr}").json()
+    body = client.get(f"/verkauf/{v.beleg_nr}").json()
     assert body["verkauf_details"][0]["gutschein_nr"] == 4711
 
 
@@ -245,12 +245,12 @@ def test_sale_detail_shows_discount_action_name(client, session):
     session.refresh(v)
     session.add(VerkaufDetails(
         position=None, stueckzahl=2, ges_preis=-1.0, mwst_satz=0.19,
-        rechnungs_nr=v.rechnungs_nr, artikel_id=rabatt_artikel.artikel_id,
+        beleg_nr=v.beleg_nr, artikel_id=rabatt_artikel.artikel_id,
         rabatt_id=aktion.rabatt_id,
     ))
     session.commit()
 
-    detail = client.get(f"/verkauf/{v.rechnungs_nr}").json()["verkauf_details"][0]
+    detail = client.get(f"/verkauf/{v.beleg_nr}").json()["verkauf_details"][0]
     assert detail["rabatt_id"] == aktion.rabatt_id
     assert detail["aktionsname"] == "Sommeraktion"
 
@@ -270,8 +270,8 @@ def test_uebersicht_filters_by_date_range(client, session):
 
     von = (datetime.now(timezone.utc) - timedelta(days=2)).isoformat()
     body = client.get("/verkauf/uebersicht", params={"nur_heute": True, "von": von}).json()
-    assert [row["rechnungs_nr"] for row in body] == [new.rechnungs_nr]
+    assert [row["beleg_nr"] for row in body] == [new.beleg_nr]
 
     bis = (datetime.now(timezone.utc) - timedelta(days=2)).isoformat()
     body = client.get("/verkauf/uebersicht", params={"nur_heute": True, "bis": bis}).json()
-    assert [row["rechnungs_nr"] for row in body] == [old.rechnungs_nr]
+    assert [row["beleg_nr"] for row in body] == [old.beleg_nr]

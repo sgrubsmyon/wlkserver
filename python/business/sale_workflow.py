@@ -33,7 +33,7 @@ from .cash_register import (
 from .receipt import add_receipt_pdf
 from .special_artikel import SPECIAL_ARTIKEL
 from .tse_signing import get_open_transaction, sign_receipt
-from .vat_calculator import calculate_mwst_values_in_rechnung
+from .vat_calculator import calculate_mwst_values_in_beleg
 from .voucher_logic import VOUCHER_LOCK, next_gutschein_nr, redeem_voucher
 
 CENT = Decimal("0.01")
@@ -295,7 +295,7 @@ def prepare_detail(*args, **kwargs):
         stueckzahl=stueckzahl,
         ges_preis=ges_preis if ges_preis is not None else 0.0,
         mwst_satz=mwst_satz if mwst_satz is not None else 0.0,
-        rechnungs_nr=data.get("rechnungs_nr", 0),
+        beleg_nr=data.get("beleg_nr", 0),
         artikel_id=data.get("artikel_id"),
         rabatt_id=rabatt_id,
     )
@@ -344,10 +344,10 @@ def build_sale_details(session, verkauf) -> list[VerkaufDetails]:
         session, getattr(verkauf, "verkauf_details", None) or []
     )
 
-    rechnung_rabatt = getattr(verkauf, "rechnung_rabatt_relativ", None)
-    if rechnung_rabatt:
+    beleg_rabatt = getattr(verkauf, "beleg_rabatt_relativ", None)
+    if beleg_rabatt:
         rows.extend(receipt_discount_rows(
-            session, article_rows, Decimal(str(rechnung_rabatt))))
+            session, article_rows, Decimal(str(beleg_rabatt))))
 
     gutschein_nr = getattr(verkauf, "gutschein_einloesung_nr", None)
     if gutschein_nr is None and getattr(verkauf, "gutschein_einloesung_betrag", None) is not None:
@@ -463,7 +463,7 @@ def expand_details(session, details):
 
 
 def receipt_discount_rows(session, article_rows, factor: Decimal) -> list[VerkaufDetails]:
-    """One negative RABATT line per VAT rate for "Rabatt auf Rechnung".
+    """One negative RABATT line per VAT rate for "Rabatt auf Beleg".
 
     Articles that already carry a discount are skipped (they are not discounted
     twice).
@@ -473,7 +473,7 @@ def receipt_discount_rows(session, article_rows, factor: Decimal) -> list[Verkau
     for line, mwst_satz, has_discount in article_rows:
         if not has_discount:
             sums[mwst_satz] = sums.get(mwst_satz, Decimal("0")) + Decimal(str(line.ges_preis))
-    rabatt_artikel = _special_artikel(session, "rechnung_rabatt")
+    rabatt_artikel = _special_artikel(session, "beleg_rabatt")
     for mwst_satz, summe in sums.items():
         reduction = (factor * summe).quantize(CENT, rounding=ROUND_HALF_UP)
         if reduction > 0:
@@ -549,8 +549,8 @@ def apply_anzahlung(session, verkauf, rows) -> dict | None:
             raise DomainError(detail="Anzahlung Verkauf not found")
         already = session.exec(
             select(Anzahlung).where(
-                Anzahlung.anzahlung_in_rech_nr == aufloesen_nr,
-                Anzahlung.aufloesung_in_rech_nr.is_not(None),
+                Anzahlung.anzahlung_in_beleg_nr == aufloesen_nr,
+                Anzahlung.aufloesung_in_beleg_nr.is_not(None),
             )
         ).first()
         if already is not None:
@@ -560,7 +560,7 @@ def apply_anzahlung(session, verkauf, rows) -> dict | None:
         aufloesung_artikel = _special_artikel(session, "anzahlungsaufloesung")
         original_rows = session.exec(
             select(VerkaufDetails)
-            .where(VerkaufDetails.rechnungs_nr == aufloesen_nr)
+            .where(VerkaufDetails.beleg_nr == aufloesen_nr)
             .order_by(VerkaufDetails.vd_id)
         ).all()
         anzahlung_rows = [
@@ -573,7 +573,7 @@ def apply_anzahlung(session, verkauf, rows) -> dict | None:
             d.vd_id: d.ges_preis
             for d in session.exec(
                 select(AnzahlungDetails).where(
-                    AnzahlungDetails.rechnungs_nr == aufloesen_nr)
+                    AnzahlungDetails.beleg_nr == aufloesen_nr)
             ).all()
         }
 
@@ -600,12 +600,12 @@ def apply_anzahlung(session, verkauf, rows) -> dict | None:
                     rabatt_id=original.rabatt_id,
                 ))
             position += 1
-        return {"type": "resolve", "anzahlung_in_rech_nr": aufloesen_nr}
+        return {"type": "resolve", "anzahlung_in_beleg_nr": aufloesen_nr}
 
     return None
 
 
-def write_anzahlung(session, meta, rechnungs_nr, datum, user_id=None, commit=True):
+def write_anzahlung(session, meta, beleg_nr, datum, user_id=None, commit=True):
     """Write the `anzahlung` row(s) after the sale positions are stored.
 
     `commit=False` keeps the rows in the caller's sale transaction.
@@ -615,7 +615,7 @@ def write_anzahlung(session, meta, rechnungs_nr, datum, user_id=None, commit=Tru
     if meta["type"] == "create":
         new_a = Anzahlung(
             datum=datum,
-            anzahlung_in_rech_nr=rechnungs_nr,
+            anzahlung_in_beleg_nr=beleg_nr,
             user_id=user_id,
         )
         new_a.anzahlung_id = None
@@ -623,7 +623,7 @@ def write_anzahlung(session, meta, rechnungs_nr, datum, user_id=None, commit=Tru
         session.flush()
         for source, price in meta["originals"]:
             session.add(AnzahlungDetails(
-                rechnungs_nr=rechnungs_nr,
+                beleg_nr=beleg_nr,
                 vd_id=source.vd_id,
                 ges_preis=price,
             ))
@@ -634,8 +634,8 @@ def write_anzahlung(session, meta, rechnungs_nr, datum, user_id=None, commit=Tru
 
     new_a = Anzahlung(
         datum=datum,
-        anzahlung_in_rech_nr=meta["anzahlung_in_rech_nr"],
-        aufloesung_in_rech_nr=rechnungs_nr,
+        anzahlung_in_beleg_nr=meta["anzahlung_in_beleg_nr"],
+        aufloesung_in_beleg_nr=beleg_nr,
         user_id=user_id,
     )
     new_a.anzahlung_id = None
@@ -649,7 +649,7 @@ def write_anzahlung(session, meta, rechnungs_nr, datum, user_id=None, commit=Tru
 def calculate_mwst_summary(details):
     """VAT summary per rate for the given positions.
 
-    Delegates to `calculate_mwst_values_in_rechnung`, so the receipt rounding
+    Delegates to `calculate_mwst_values_in_beleg`, so the receipt rounding
     method configured via `VAT_ROUNDING_METHOD` (horizontal/vertical) applies.
     """
     items = [
@@ -659,7 +659,7 @@ def calculate_mwst_summary(details):
     ]
     return {
         rate: {"mwst_netto": values[0], "mwst_betrag": values[1], "brutto": values[2]}
-        for rate, values in calculate_mwst_values_in_rechnung(items).items()
+        for rate, values in calculate_mwst_values_in_beleg(items).items()
     }
 
 
@@ -704,26 +704,26 @@ def create_sale(session: Session, payload, user_id=None):
     )
     try:
         # A failure must not leave a half-booked receipt behind.
-        new_v.rechnungs_nr = None
+        new_v.beleg_nr = None
         session.add(new_v)
         session.flush()
 
         for d_obj in prepared:
-            d_obj.rechnungs_nr = new_v.rechnungs_nr
+            d_obj.beleg_nr = new_v.beleg_nr
             session.add(d_obj)
         session.flush()
 
         # Deposit bookkeeping: the anzahlung row and the original prices of the
         # zeroed positions / the resolution entry for an open deposit.
         write_anzahlung(
-            session, anzahlung, new_v.rechnungs_nr, new_v.verkaufsdatum,
+            session, anzahlung, new_v.beleg_nr, new_v.verkaufsdatum,
             user_id, commit=False,
         )
 
         mwst_summary = calculate_mwst_summary(prepared)
         for mwst_satz, summary in mwst_summary.items():
             session.add(VerkaufMwst(
-                rechnungs_nr=new_v.rechnungs_nr,
+                beleg_nr=new_v.beleg_nr,
                 mwst_satz=float(mwst_satz),
                 mwst_netto=float(summary["mwst_netto"]),
                 mwst_betrag=float(summary["mwst_betrag"]),
@@ -781,10 +781,10 @@ def create_sale(session: Session, payload, user_id=None):
             if not payload.ec_zahlung:
                 locks.enter_context(KASSENSTAND_LOCK)
                 update_kassenstand_for_sale(
-                    session=session, rechnungs_nr=new_v.rechnungs_nr,
+                    session=session, beleg_nr=new_v.beleg_nr,
                     commit=False, lock=False,
                 )
-            add_receipt_pdf(session, new_v.rechnungs_nr, new_v.verkaufsdatum)
+            add_receipt_pdf(session, new_v.beleg_nr, new_v.verkaufsdatum)
             session.commit()
     except Exception:
         session.rollback()
@@ -799,7 +799,7 @@ def create_sale(session: Session, payload, user_id=None):
     # Signed after the commit: the signature needs the receipt number.
     sign_receipt(
         session,
-        new_v.rechnungs_nr,
+        new_v.beleg_nr,
         {rate: values["brutto"] for rate, values in mwst_summary.items()},
         payload.ec_zahlung,
         user_id,
