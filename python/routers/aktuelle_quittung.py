@@ -78,12 +78,16 @@ _PAGE = """<!doctype html>
       ? `Rechnung Nr. ${state.rechnungs_nr} · ${euro.format(state.summe)}`
       : '';
     const date = state.verkaufsdatum ? new Date(state.verkaufsdatum) : null;
-    dateLine.textContent = date && !Number.isNaN(date.getTime())
-      ? date.toLocaleString('de-DE', {
-          day: '2-digit', month: '2-digit', year: 'numeric',
-          hour: '2-digit', minute: '2-digit'
-        }) + ' Uhr'
-      : '';
+    if (date && !Number.isNaN(date.getTime())) {
+      const weekday = date.toLocaleDateString('de-DE', { weekday: 'short' }).replace('.', '');
+      const rest = date.toLocaleString('de-DE', {
+        day: '2-digit', month: '2-digit', year: 'numeric',
+        hour: '2-digit', minute: '2-digit'
+      });
+      dateLine.textContent = `${weekday}, ${rest} Uhr`;
+    } else {
+      dateLine.textContent = '';
+    }
   }
 
   async function refresh() {
