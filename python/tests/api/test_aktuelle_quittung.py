@@ -94,6 +94,7 @@ def test_ready_receipt_has_qr_meta_and_uses_only_latest(client, session):
     assert qr.status_code == 200
     assert qr.headers["content-type"].startswith("image/svg+xml")
     assert "<svg" in qr.text
+    assert 'xmlns="http://www.w3.org/2000/svg"' in qr.text
     assert client.get("/aktuelle-quittung/qr.svg?token=old-token").status_code == 200
     assert client.get("/aktuelle-quittung/qr.svg?token=unknown").status_code == 404
 

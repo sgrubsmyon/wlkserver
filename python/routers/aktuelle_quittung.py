@@ -5,6 +5,7 @@ shows only the last receipt, and only once its PDF has been uploaded. nginx
 restricts `/aktuelle-quittung` to the local network.
 """
 from datetime import datetime, timezone
+from io import BytesIO
 
 from fastapi import APIRouter, HTTPException, Response
 from fastapi.responses import HTMLResponse
@@ -214,5 +215,8 @@ def read_aktuelle_quittung_qr(token: str, session: SessionDep) -> Response:
     ).first()
     if row is None:
         raise HTTPException(status_code=404, detail="Quittung not found")
-    svg = segno.make(row.public_url, error="m").svg_inline(scale=1, border=4)
-    return Response(content=svg, media_type="image/svg+xml", headers=_headers())
+    buffer = BytesIO()
+    segno.make(row.public_url, error="m").save(
+        buffer, kind="svg", scale=1, border=4, xmldecl=False
+    )
+    return Response(content=buffer.getvalue(), media_type="image/svg+xml", headers=_headers())
