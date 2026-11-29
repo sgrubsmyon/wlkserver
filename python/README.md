@@ -68,16 +68,19 @@ status codes, payload shapes, auth and filters through the app's test client.
 ## Configuration
 
 Unlike the Java POS (`config.properties`), the Python API is configured through
-**environment variables**. Every variable is read in one place, `python/config.py`
-(which also loads the optional `python/.env` via `python-dotenv`); real environment
-variables take precedence over `.env`. Values are read on access, not cached, so a
-changed variable applies without a restart (except the DB engine, which is created
-once). `.env` is git-ignored — never commit secrets.
+**environment variables**. The complete list is the table below; the source of
+truth is `python/config.py` (`env()` and the named accessors) plus the feature
+modules that call `config.env()` for their own keys. `python/config.py` also
+loads the optional `python/.env` via `python-dotenv`; real environment variables
+take precedence over `.env`. Values are read on access, not cached, so a changed
+variable applies without a restart (except the DB engine, which is created
+once). `.env` is git-ignored — never commit secrets. `deployment/README.md`
+points here for the production setup.
 
 | Variable | Default | Meaning |
 |---|---|---|
 | `DBHOST`, `DBNAME`, `DBUSER`, `DBPASS` | — | MariaDB connection used by `session.py` (`config.database_url()`) |
-| `AUTH_SECRET` | dev placeholder | JWT signing secret — **must** be set in production |
+| `AUTH_SECRET` (`SECRET_KEY` fallback) | dev placeholder | JWT signing secret — **must** be set in production |
 | `AUTH_TOKEN_TTL` | `3600` | JWT lifetime in seconds |
 | `CORS_ORIGINS` | SvelteKit dev server (`localhost:5173`, `127.0.0.1:5173`) | Comma-separated allowed browser origins |
 | `TRAINING_MODE` | off | `1`/`true`/`yes`/`on` runs the whole instance against the training database |
@@ -98,8 +101,27 @@ once). `.env` is git-ignored — never commit secrets.
 | `RECEIPT_PDF_UPLOAD_FROM` | — | ISO timestamp; only receipts created at/after this moment are published (prevents backfilling old/test receipts) |
 | `RECEIPT_PDF_UPLOAD_INTERVAL` | `60` | Seconds between upload retry passes (minimum 5) |
 | `RECEIPT_PDF_RETENTION_DAYS` | `30` | Delete public PDFs older than this once a day; `0` disables cleanup |
+| `SOLL_MUENZ_KASSENSTAND`, `SOLL_SCHEIN_KASSENSTAND` | `50.00`, `100.00` | Target coin/note holdings for the Kassenstand reset suggestion |
 | `IMAGES_DIR` | unset | Directory with the article pictures (`<artikel_id>.jpg|png|webp`); unset disables the picture endpoints (503) |
 | `VORLAGEN_DIR` | `../git/vorlagen` | ODS templates for the exports (`Bestellvorlage_*.ods`, `Inventur.ods`, `Tages-/Monats-/Jahresabrechnung.ods`); a missing template fails that export |
+| `DSFINVK_<KEY>` | see below | DSFinV-K Stammdaten (`Z_KASSE_ID`, `TAXONOMIE_VERSION`, `NAME`, `STRASSE`, `PLZ`, `ORT`, `LAND`, `STNR`, `USTID`, `LOC_*`, `KASSE_*`, `TERMINAL_*`) |
+
+`python/.env.example` is generated from this table by
+`deployment/generate_env_example.py`; do not edit it by hand. It contains
+dummy values and leaves optional blocks (training, TSE, SFTP, image/template
+dirs) commented out.
+
+Path rules for the receipt upload:
+
+- `RECEIPT_PDF_SFTP_DIR` may be absolute (`/httpdocs/quittung`) or relative to
+  the SFTP login home (`quittung`). Absolute paths are recommended; a leading
+  `/` is not required. Trailing slashes are ignored. In a chrooted SFTP account,
+  `/` is the chroot root, not the host filesystem root.
+- `RECEIPT_PDF_PUBLIC_BASE_URL` must be the matching **URL prefix without the
+  filename**, e.g. `https://www.weltladen-bonn.org/quittung`; a trailing slash is
+  ignored. The worker appends `/<token>.pdf`.
+- `RECEIPT_PDF_SFTP_DIR` must already exist and should be reserved for receipt
+  PDFs; the daily cleanup deletes every old `.pdf` in it.
 
 Article pictures are files, not DB rows: `PUT /artikel/{id}/bild` (multipart
 field `bild`, max. 5 MB, JPEG/PNG/WebP detected by magic bytes) stores
@@ -107,7 +129,6 @@ field `bild`, max. 5 MB, JPEG/PNG/WebP detected by magic bytes) stores
 `DELETE /artikel/{id}/bild` removes them. All three require a login. When
 `PATCH /artikel/{id}` creates a new version, the picture is hardlinked to the
 new id, so both ids share one file on disk.
-| `DSFINVK_<KEY>` | see below | DSFinV-K Stammdaten (`Z_KASSE_ID`, `TAXONOMIE_VERSION`, `NAME`, `STRASSE`, `PLZ`, `ORT`, `LAND`, `STNR`, `USTID`, `LOC_*`, `KASSE_*`, `TERMINAL_*`) |
 
 `VAT_ROUNDING_METHOD` affects only receipts/sales created from now on (the value
 is stored in `verkauf_mwst`); existing sales keep their stored amounts. Invoices
@@ -335,8 +356,11 @@ pytest -q
 
 The suite defaults to a fresh in-memory SQLite database. To run it against
 MariaDB, create the disposable `kasse_test` database once
-(`../deployment/create_test_db.sh`, asks for sudo) and then run
-`./run_tests_mariadb.sh` (asks for the `kassenadmin` password).
+(`../deployment/create_test_db.sh`, asks for sudo) and run
+`./run_tests_mariadb.sh` (asks for the `kassenadmin` password). The script sets
+`TEST_DATABASE_URL`; set it manually only for a different test database. This is
+the only test-only environment variable, and the receipt upload is always
+disabled in tests.
 
 Coverage (optional): `pip install pytest-cov && pytest --cov=python --cov-report=term-missing`
 
