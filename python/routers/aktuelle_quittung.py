@@ -58,6 +58,7 @@ _PAGE = """<!doctype html>
 <main>
   <h1>Quittung hier herunterladen</h1>
   <p id="meta"></p>
+  <p id="date"></p>
   <p><img id="qr" alt="QR-Code zur letzten Quittung"></p>
   <p id="message" aria-live="polite">Lade aktuelle Quittung …</p>
   <p><button id="print" type="button" hidden>Stattdessen Beleg drucken</button></p>
@@ -65,6 +66,7 @@ _PAGE = """<!doctype html>
 <script>
   const qr = document.getElementById('qr');
   const meta = document.getElementById('meta');
+  const dateLine = document.getElementById('date');
   const message = document.getElementById('message');
   const printButton = document.getElementById('print');
   const euro = new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' });
@@ -74,6 +76,13 @@ _PAGE = """<!doctype html>
   function showMeta(state) {
     meta.textContent = state.rechnungs_nr != null && state.summe != null
       ? `Rechnung Nr. ${state.rechnungs_nr} · ${euro.format(state.summe)}`
+      : '';
+    const date = state.verkaufsdatum ? new Date(state.verkaufsdatum) : null;
+    dateLine.textContent = date && !Number.isNaN(date.getTime())
+      ? date.toLocaleString('de-DE', {
+          day: '2-digit', month: '2-digit', year: 'numeric',
+          hour: '2-digit', minute: '2-digit'
+        }) + ' Uhr'
       : '';
   }
 
@@ -164,11 +173,17 @@ def _current_row(session) -> VerkaufPdf | None:
 def _receipt_meta(session, row: VerkaufPdf) -> dict:
     verkauf = session.get(Verkauf, row.rechnungs_nr)
     summe = None
+    verkaufsdatum = None
     if verkauf is not None:
         summe = round(
             sum(float(d.ges_preis or 0) for d in (verkauf.verkauf_details or [])), 2
         )
-    return {"rechnungs_nr": row.rechnungs_nr, "summe": summe}
+        verkaufsdatum = verkauf.verkaufsdatum
+    return {
+        "rechnungs_nr": row.rechnungs_nr,
+        "summe": summe,
+        "verkaufsdatum": verkaufsdatum,
+    }
 
 
 @router.get("/aktuelle-quittung/status")

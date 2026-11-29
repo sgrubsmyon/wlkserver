@@ -49,6 +49,7 @@ def test_page_is_available_without_login(client):
     assert 'id="qr"' in response.text
     assert "Stattdessen Beleg drucken" in response.text
     assert "Online-Beleg derzeit nicht verfügbar" in response.text
+    assert 'id="date"' in response.text
     assert response.headers["cache-control"] == "no-store"
     assert "noindex" in response.headers["x-robots-tag"]
 
@@ -60,18 +61,22 @@ def test_status_without_receipt(client):
 def test_pending_receipt_has_no_qr(client, session):
     _receipt(session, 1, "pending-token", uploaded=False)
 
-    assert client.get("/aktuelle-quittung/status").json() == {
-        "status": "pending", "rechnungs_nr": 1, "summe": 0.0,
-    }
+    status = client.get("/aktuelle-quittung/status").json()
+    assert status["status"] == "pending"
+    assert status["rechnungs_nr"] == 1
+    assert status["summe"] == 0.0
+    assert status["verkaufsdatum"] is not None
     assert client.get("/aktuelle-quittung/qr.svg?token=pending-token").status_code == 404
 
 
 def test_failed_receipt_is_reported(client, session):
     _receipt(session, 1, "failed-token", uploaded=False, error="login failed")
 
-    assert client.get("/aktuelle-quittung/status").json() == {
-        "status": "failed", "rechnungs_nr": 1, "summe": 0.0,
-    }
+    status = client.get("/aktuelle-quittung/status").json()
+    assert status["status"] == "failed"
+    assert status["rechnungs_nr"] == 1
+    assert status["summe"] == 0.0
+    assert status["verkaufsdatum"] is not None
 
 
 def test_ready_receipt_has_qr_meta_and_uses_only_latest(client, session):
@@ -88,6 +93,7 @@ def test_ready_receipt_has_qr_meta_and_uses_only_latest(client, session):
     assert status["token"] == "new-token"
     assert status["rechnungs_nr"] == 2
     assert status["summe"] == 12.5
+    assert status["verkaufsdatum"] is not None
     assert status["url"] == "https://example.test/quittung/new-token.pdf"
 
     qr = client.get(status["qr"])
