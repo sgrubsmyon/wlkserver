@@ -205,7 +205,8 @@ phone at the counter. It has no login but is restricted to the private address
 ranges in the nginx `location ^~ /aktuelle-quittung` block. If your shop LAN
 uses a different range, adjust the `allow` lines before deploying. The page
 shows the latest receipt only after its PDF upload succeeded; it polls the
-status every 3 seconds.
+status every 3 seconds. Phone/kiosk setup, wake lock, print fallback and
+retention are described in `../docs/AKTUELLE_QUITTUNG.md`.
 
 ## 7. Backups
 

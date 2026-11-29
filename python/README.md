@@ -296,7 +296,8 @@ only. All page/status/QR responses use `Cache-Control: no-store` and
 The page is **not** protected by authentication. It must be restricted to the
 local network in nginx (`location ^~ /aktuelle-quittung`, `allow` the RFC1918
 ranges, `deny all`), as in `deployment/nginx-wlkserver.conf`. A phone outside
-the shop LAN must not be able to read the latest receipt token.
+the shop LAN must not be able to read the latest receipt token. Phone/kiosk
+setup, wake lock and retention details are in `../docs/AKTUELLE_QUITTUNG.md`.
 
 ## Admin access
 

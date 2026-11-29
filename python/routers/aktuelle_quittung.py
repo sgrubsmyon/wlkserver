@@ -42,7 +42,7 @@ _PAGE = """<!doctype html>
   #meta { font-size: 1rem; font-weight: 600; }
   #qr { width: 90%; max-width: 300px; display: none; margin: 0 auto; }
   #message { font-size: 1.1rem; }
-  #print {
+  #print, #wake {
     padding: 0.55rem 1rem;
     border: 1px solid currentColor;
     border-radius: 0.4rem;
@@ -51,7 +51,7 @@ _PAGE = """<!doctype html>
     font: inherit;
     cursor: pointer;
   }
-  #print:disabled { opacity: 0.5; cursor: default; }
+  #print:disabled, #wake:disabled { opacity: 0.5; cursor: default; }
 </style>
 </head>
 <body>
@@ -62,6 +62,7 @@ _PAGE = """<!doctype html>
   <p><img id="qr" alt="QR-Code zur letzten Quittung"></p>
   <p id="message" aria-live="polite">Lade aktuelle Quittung …</p>
   <p><button id="print" type="button" hidden>Stattdessen Beleg drucken</button></p>
+  <p><button id="wake" type="button" hidden>Bildschirm wach halten</button></p>
 </main>
 <script>
   const qr = document.getElementById('qr');
@@ -69,7 +70,9 @@ _PAGE = """<!doctype html>
   const dateLine = document.getElementById('date');
   const message = document.getElementById('message');
   const printButton = document.getElementById('print');
+  const wakeButton = document.getElementById('wake');
   const euro = new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' });
+  let wakeLock = null;
   let currentToken = null;
   let requestedFor = null;
 
@@ -141,6 +144,29 @@ _PAGE = """<!doctype html>
       printButton.disabled = false;
     }
   });
+
+  async function keepAwake() {
+    try {
+      wakeLock = await navigator.wakeLock.request('screen');
+      wakeButton.hidden = true;
+      wakeLock.addEventListener('release', () => {
+        wakeLock = null;
+        wakeButton.hidden = false;
+      });
+    } catch {
+      wakeButton.hidden = false;
+    }
+  }
+
+  if ('wakeLock' in navigator) {
+    wakeButton.hidden = false;
+    wakeButton.addEventListener('click', keepAwake);
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible' && wakeLock === null) {
+        void keepAwake();
+      }
+    });
+  }
 
   refresh();
   setInterval(refresh, 3000);

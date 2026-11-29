@@ -48,6 +48,7 @@ def test_page_is_available_without_login(client):
     assert "Quittung hier herunterladen" in response.text
     assert 'id="qr"' in response.text
     assert "Stattdessen Beleg drucken" in response.text
+    assert "Bildschirm wach halten" in response.text
     assert "Online-Beleg derzeit nicht verfügbar" in response.text
     assert 'id="date"' in response.text
     assert response.headers["cache-control"] == "no-store"
