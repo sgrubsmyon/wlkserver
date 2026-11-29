@@ -247,6 +247,10 @@ Then list them comma-separated, e.g.:
 RECEIPT_PDF_SFTP_FINGERPRINTS=SHA256:...,SHA256:...,SHA256:...
 ```
 
+`deployment/receipt_sftp_fingerprints.sh [host] [port]` runs the two commands
+and prints the finished `RECEIPT_PDF_SFTP_FINGERPRINTS=...` line (default:
+`webh05.biohost.net 22`).
+
 `ssh-keyscan` itself is unauthenticated, so verify the fingerprints against an
 independent source (hoster documentation/support/control panel) before trusting
 them. If `RECEIPT_PDF_SFTP_FINGERPRINTS` is set, it replaces `known_hosts`; the
