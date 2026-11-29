@@ -3,6 +3,7 @@ import time
 from datetime import datetime, timedelta, timezone
 
 import pytest
+from sqlmodel import select
 
 from python import config
 from python.business import receipt_upload
@@ -117,11 +118,27 @@ def test_cleanup_removes_expired_pdfs_and_stale_temps():
         ("new.pdf.tmp", {"type": "file", "modify": now.strftime("%Y%m%d%H%M%S")}),
     ]
 
-    assert receipt_upload._cleanup_ftp(ftp, "/public/quittung", 30) == 2
+    deleted = receipt_upload._cleanup_ftp(ftp, "/public/quittung", 30)
+    assert set(deleted) == {"old.pdf", "old.pdf.tmp"}
     assert set(ftp.removed) == {
         "/public/quittung/old.pdf",
         "/public/quittung/old.pdf.tmp",
     }
+
+
+def test_cleanup_deletes_the_database_row(session, monkeypatch):
+    _, row = _sale(session)
+    ftp = FakeFTP()
+    now = datetime.now(timezone.utc)
+    ftp.mlsd_entries = [
+        ("tok.pdf", {"type": "file", "modify": (now - timedelta(days=40)).strftime("%Y%m%d%H%M%S")}),
+    ]
+    monkeypatch.setattr(receipt_upload, "_open_ftp", lambda settings: ftp)
+
+    assert receipt_upload.cleanup_remote(session, _settings()) == 1
+    assert session.exec(
+        select(VerkaufPdf).where(VerkaufPdf.token == "tok")
+    ).first() is None
 
 
 def test_partial_ftps_configuration_fails(monkeypatch):

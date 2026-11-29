@@ -68,20 +68,20 @@ def _put_pdf(ftp: ftplib.FTP_TLS, remote_dir: str, token: str, data: bytes) -> s
         raise
 
 
-def _cleanup_ftp(ftp: ftplib.FTP_TLS, remote_dir: str, retention_days: int) -> int:
-    """Delete old `.pdf` files and stale `.pdf.tmp` uploads."""
+def _cleanup_ftp(ftp: ftplib.FTP_TLS, remote_dir: str, retention_days: int) -> list[str]:
+    """Delete old `.pdf` files and stale `.pdf.tmp` uploads; return their names."""
     if retention_days <= 0:
-        return 0
+        return []
     try:
         entries = list(ftp.mlsd(remote_dir, facts=["type", "modify"]))
     except ftplib.error_perm as exc:
         # The upload still works; only the optional retention pass needs MLSD.
         logger.warning("FTPS cleanup skipped (MLSD not available): %s", exc)
-        return 0
+        return []
 
     now = time.time()
     cutoff = now - retention_days * 86400
-    deleted = 0
+    deleted = []
     for name, facts in entries:
         if facts.get("type") != "file":
             continue
@@ -96,10 +96,10 @@ def _cleanup_ftp(ftp: ftplib.FTP_TLS, remote_dir: str, retention_days: int) -> i
             continue
         if name.endswith(".pdf") and mtime < cutoff:
             ftp.delete(posixpath.join(remote_dir, name))
-            deleted += 1
+            deleted.append(name)
         elif name.endswith(".pdf.tmp") and mtime < now - 86400:
             ftp.delete(posixpath.join(remote_dir, name))
-            deleted += 1
+            deleted.append(name)
     return deleted
 
 
@@ -160,16 +160,28 @@ def upload_pending(session: Session, settings: dict | None = None, limit: int = 
     return {"uploaded": uploaded, "failed": failed, "pending": len(rows) - uploaded}
 
 
-def cleanup_remote(settings: dict | None = None) -> int:
-    """Delete expired public PDFs; returns the number of removed files."""
+def cleanup_remote(session: Session, settings: dict | None = None) -> int:
+    """Delete expired public PDFs and their `verkauf_pdf` rows."""
     settings = settings or config.receipt_pdf_settings()
     if settings is None or not settings.get("retention_days"):
         return 0
     ftp = _open_ftp(settings)
     try:
-        return _cleanup_ftp(ftp, settings["remote_dir"], settings["retention_days"])
+        deleted = _cleanup_ftp(
+            ftp, settings["remote_dir"], settings["retention_days"]
+        )
     finally:
         _close_ftp(ftp)
+
+    tokens = [name[:-4] for name in deleted if name.endswith(".pdf")]
+    for token in tokens:
+        row = session.exec(
+            select(VerkaufPdf).where(VerkaufPdf.token == token)
+        ).first()
+        if row is not None:
+            session.delete(row)
+    session.commit()
+    return len(deleted)
 
 
 def _run_worker(stop_event: threading.Event, settings: dict) -> None:
@@ -185,7 +197,8 @@ def _run_worker(stop_event: threading.Event, settings: dict) -> None:
                 )
             now = time.monotonic()
             if settings["retention_days"] and now - last_cleanup >= _CLEANUP_INTERVAL:
-                removed = cleanup_remote(settings)
+                with Session(get_engine()) as session:
+                    removed = cleanup_remote(session, settings)
                 last_cleanup = now
                 if removed:
                     logger.info("Removed %s expired receipt PDFs", removed)

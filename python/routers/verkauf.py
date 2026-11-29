@@ -25,7 +25,8 @@ from ..schemas.serializers import verkauf_public
 from ..session import SessionDep
 from ..dependencies import require_user
 from ..models import User
-from ..business.receipt import build_receipt, render_escpos
+from .. import config
+from ..business.receipt import build_receipt, ensure_receipt_token, render_escpos
 from ..business.sale_workflow import create_sale
 from ..business.storno_logic import storno_sale
 from ..utils.pagination import paginate
@@ -195,6 +196,26 @@ def storno_verkauf(rechnungs_nr: int, session: SessionDep, cash_refund: bool = T
         cash_refund=cash_refund,
     )
     return read_single_verkauf(storno.rechnungs_nr, session)
+
+
+@router.post("/{rechnungs_nr}/online-quittung")
+def show_online_quittung(rechnungs_nr: int, session: SessionDep):
+    """Point the local QR display at this receipt, regenerating it if expired."""
+    v = session.get(Verkauf, rechnungs_nr)
+    if not v:
+        raise HTTPException(status_code=404, detail="Verkauf not found")
+    settings = config.receipt_pdf_settings()
+    if settings is None:
+        raise HTTPException(
+            status_code=503,
+            detail="Online-Quittung ist nicht konfiguriert (FTPS fehlt).",
+        )
+    row = ensure_receipt_token(session, rechnungs_nr, settings["retention_days"])
+    return {
+        "rechnungs_nr": row.rechnungs_nr,
+        "token": row.token,
+        "status": "ready" if row.uploaded_at and row.public_url else "pending",
+    }
 
 
 # --- VerkaufMwst subroutes ---

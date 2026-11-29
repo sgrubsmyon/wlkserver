@@ -193,18 +193,28 @@ class Verkauf(VerkaufBase, table=True):
 class VerkaufPdf(SQLModel, table=True):
     """Public token of a receipt PDF (one per sale).
 
-    `uploaded_at`/`public_url` are filled by the later FTP upload worker; the
-    token already exists while the PDF is only available locally.
+    `uploaded_at`/`public_url` are filled by the FTPS upload worker;
+    `displayed_at` orders the local QR page, and `print_requested_at`/
+    `print_printed_at` drive the print queue for the POS client.
     """
     __tablename__ = 'verkauf_pdf'
 
     rechnungs_nr: int = Field(primary_key=True, foreign_key="verkauf.rechnungs_nr")
     token: str = Field(max_length=64, nullable=False, unique=True, index=True)
     created_at: datetime = Field(sa_column=Column(TIMESTAMP, nullable=False))
+    displayed_at: datetime | None = Field(
+        default=None, sa_column=Column(TIMESTAMP, nullable=True)
+    )
     uploaded_at: datetime | None = Field(
         default=None, sa_column=Column(TIMESTAMP, nullable=True)
     )
     public_url: str | None = Field(max_length=512, default=None)
+    print_requested_at: datetime | None = Field(
+        default=None, sa_column=Column(TIMESTAMP, nullable=True)
+    )
+    print_printed_at: datetime | None = Field(
+        default=None, sa_column=Column(TIMESTAMP, nullable=True)
+    )
     error: str | None = Field(default=None)
 
 

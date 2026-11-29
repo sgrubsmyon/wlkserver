@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import secrets
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal, ROUND_HALF_UP
 
 from sqlalchemy import or_
@@ -519,6 +519,41 @@ def add_receipt_pdf(session: Session, rechnungs_nr: int, created_at: datetime) -
         rechnungs_nr=rechnungs_nr,
         token=secrets.token_urlsafe(32),
         created_at=created_at,
+        displayed_at=created_at,
     )
     session.add(row)
+    return row
+
+
+def ensure_receipt_token(
+    session: Session, rechnungs_nr: int, retention_days: int
+) -> VerkaufPdf:
+    """Make a receipt current, regenerating its token when it has expired.
+
+    A missing row or one older than `retention_days` gets a fresh token; the
+    upload worker then publishes a new PDF. Recent rows are only moved to the
+    front (`displayed_at`), so they keep their existing token/URL.
+    """
+    now = datetime.now(timezone.utc)
+    row = session.exec(
+        select(VerkaufPdf).where(VerkaufPdf.rechnungs_nr == rechnungs_nr)
+    ).first()
+    cutoff = now - timedelta(days=retention_days) if retention_days else None
+    regenerate = row is None or (cutoff is not None and row.created_at < cutoff)
+    if regenerate:
+        if row is not None:
+            session.delete(row)
+            session.flush()
+        row = VerkaufPdf(
+            rechnungs_nr=rechnungs_nr,
+            token=secrets.token_urlsafe(32),
+            created_at=now,
+            displayed_at=now,
+        )
+        session.add(row)
+    else:
+        row.displayed_at = now
+        session.add(row)
+    session.commit()
+    session.refresh(row)
     return row

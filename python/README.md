@@ -232,8 +232,15 @@ The receipt layout is built once in `business/receipt.py` as a
 `ReceiptDocument` and rendered as ESC/POS (printer) or PDF (`reportlab`). The
 PDF adds the DSFinV-K TSE QR code (`V0;<clientID>;<processType>;<processData>;
 ...;<signature>;<publicKey>`, drawn with `segno`); it is omitted when the TSE
-transaction failed or the signature/public key are not available yet. The
-`/aktuelle-quittung` QR display page is not implemented yet.
+transaction failed or the signature/public key are not available yet.
+
+`verkauf_pdf` also carries the display/print state:
+`displayed_at` orders the QR page, `print_requested_at`/`print_printed_at` drive
+the print queue. `POST /verkauf/{nr}/online-quittung` (login required) points
+the display at that receipt and, if the row is missing or older than
+`RECEIPT_PDF_RETENTION_DAYS`, creates a fresh token so the worker regenerates
+and uploads the PDF. The daily cleanup deletes both the remote `.pdf` and its
+`verkauf_pdf` row.
 
 ### FTPS upload and retention
 
@@ -250,7 +257,8 @@ public URL prefix. A certificate error or rejected login leaves the receipt
 pending and is retried, so nothing is lost.
 
 Use a directory reserved for receipt PDFs: the daily cleanup deletes every old
-`.pdf` there. Set `RECEIPT_PDF_UPLOAD_FROM` to the go-live timestamp so
+`.pdf` there and the matching `verkauf_pdf` row, so a later online request can
+regenerate it. Set `RECEIPT_PDF_UPLOAD_FROM` to the go-live timestamp so
 existing/test receipts are not backfilled. Once a day the worker also deletes
 `.pdf` files older than `RECEIPT_PDF_RETENTION_DAYS` and `.pdf.tmp` files older
 than one day. Training mode and the test suite never upload. A partially
@@ -272,13 +280,18 @@ RECEIPT_PDF_UPLOAD_FROM=2026-12-01T00:00:00+01:00
 ### Aktuelle Quittung (QR display)
 
 `GET /aktuelle-quittung` serves a small HTML page for a phone at the counter:
-the latest receipt as a server-generated QR code (`segno`), no login. It
-polls `/aktuelle-quittung/status` every 3 seconds and updates the image without
-a reload. The QR is only shown when the latest sale's PDF has actually been
-uploaded; before that it says "Beleg wird vorbereitet …", and on an upload
-error "Beleg derzeit nicht verfügbar". `GET /aktuelle-quittung/qr.svg?token=…`
-returns the SVG for an uploaded token only. All three responses use
-`Cache-Control: no-store` and `X-Robots-Tag: noindex`.
+the displayed receipt as a server-generated QR code (`segno`), no login. It
+shows invoice number and total above the QR, polls
+`/aktuelle-quittung/status` every 3 seconds and updates without a reload. The
+QR is only shown when the PDF has actually been uploaded; before that it says
+"Beleg wird vorbereitet …", and on an upload error
+"Online-Beleg derzeit nicht verfügbar." plus a "Stattdessen Beleg drucken"
+button. That button queues `POST /aktuelle-quittung/print`; the logged-in POS
+client polls `/print-requests/next`, prints the receipt through its local
+print agent and acknowledges `/print-requests/{nr}/done` (or `/failed`).
+`GET /aktuelle-quittung/qr.svg?token=…` returns the SVG for an uploaded token
+only. All page/status/QR responses use `Cache-Control: no-store` and
+`X-Robots-Tag: noindex`.
 
 The page is **not** protected by authentication. It must be restricted to the
 local network in nginx (`location ^~ /aktuelle-quittung`, `allow` the RFC1918
@@ -343,9 +356,10 @@ acceptable on a managed, isolated POS VLAN.
 Run `migrations/02_user_auth/migrate.sh` (as kassenadmin) to create the
 `user`/`anmeldung` tables and add `user_id` columns, then
 `migrations/03_gutschein_counter/migrate.sh` to create and seed the
-`gutschein_counter` row used for server-side voucher numbers, and
-`migrations/06_verkauf_pdf/migrate.sh` to create the `verkauf_pdf` token table.
-Back up first.
+`gutschein_counter` row used for server-side voucher numbers,
+`migrations/06_verkauf_pdf/migrate.sh` to create the `verkauf_pdf` token table,
+and `migrations/07_verkauf_pdf_display/migrate.sh` to add the display/print
+state. Back up first.
 
 ## Testing
 

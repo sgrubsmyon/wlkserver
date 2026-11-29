@@ -116,6 +116,10 @@ def dsfinvk_export_dir() -> str | None:
     return env("DSFINVK_EXPORT_DIR")
 
 
+def receipt_pdf_retention_days() -> int:
+    return max(0, int(env("RECEIPT_PDF_RETENTION_DAYS", "30")))
+
+
 def receipt_pdf_settings() -> dict | None:
     """FTPS upload settings; None when receipt upload is not configured.
 
@@ -160,7 +164,7 @@ def receipt_pdf_settings() -> dict | None:
         "public_base_url": env("RECEIPT_PDF_PUBLIC_BASE_URL").rstrip("/"),
         "upload_from": upload_from,
         "interval": max(5, int(env("RECEIPT_PDF_UPLOAD_INTERVAL", "60"))),
-        "retention_days": max(0, int(env("RECEIPT_PDF_RETENTION_DAYS", "30"))),
+        "retention_days": receipt_pdf_retention_days(),
     }
 
 

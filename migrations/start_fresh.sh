@@ -38,3 +38,8 @@ echo "***"
 echo "*** MIGRATION 06: RECEIPT PDF TOKENS ***"
 echo "***"
 $SCRIPT_DIR/06_verkauf_pdf/migrate.sh
+echo ""
+echo "***"
+echo "*** MIGRATION 07: RECEIPT DISPLAY/PRINT STATE ***"
+echo "***"
+$SCRIPT_DIR/07_verkauf_pdf_display/migrate.sh
