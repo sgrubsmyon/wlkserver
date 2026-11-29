@@ -9,4 +9,3 @@ PyJWT
 odfpy # ODS/ODT template export (no LibreOffice needed)
 reportlab # receipt PDF
 segno # DSFinV-K TSE QR code
-paramiko # SFTP upload of receipt PDFs

@@ -117,7 +117,7 @@ def dsfinvk_export_dir() -> str | None:
 
 
 def receipt_pdf_settings() -> dict | None:
-    """SFTP upload settings; None when receipt upload is not configured.
+    """FTPS upload settings; None when receipt upload is not configured.
 
     A partially configured upload raises at startup instead of silently leaving
     receipts unpublished. Credentials must come from `.env`, never from git.
@@ -127,18 +127,17 @@ def receipt_pdf_settings() -> dict | None:
         "0", "false", "no", "off",
     ):
         return None
-    host = env("RECEIPT_PDF_SFTP_HOST")
+    host = env("RECEIPT_PDF_FTPS_HOST")
     if not host:
         return None
     required = (
-        "RECEIPT_PDF_SFTP_USER",
-        "RECEIPT_PDF_SFTP_DIR",
+        "RECEIPT_PDF_FTPS_USER",
+        "RECEIPT_PDF_FTPS_PASSWORD",
+        "RECEIPT_PDF_FTPS_DIR",
         "RECEIPT_PDF_PUBLIC_BASE_URL",
         "RECEIPT_PDF_UPLOAD_FROM",
     )
     missing = [name for name in required if not env(name)]
-    if not env("RECEIPT_PDF_SFTP_PASSWORD") and not env("RECEIPT_PDF_SFTP_KEY"):
-        missing.append("RECEIPT_PDF_SFTP_PASSWORD or RECEIPT_PDF_SFTP_KEY")
     if missing:
         raise RuntimeError(
             "Receipt PDF upload is configured but incomplete: " + ", ".join(missing)
@@ -152,23 +151,12 @@ def receipt_pdf_settings() -> dict | None:
         ) from exc
     if upload_from.tzinfo is None:
         upload_from = upload_from.replace(tzinfo=timezone.utc)
-    fingerprints = tuple(
-        value.strip()
-        for value in (env("RECEIPT_PDF_SFTP_FINGERPRINTS", "") or "")
-        .replace(",", " ")
-        .split()
-        if value.strip()
-    )
     return {
         "host": host,
-        "port": int(env("RECEIPT_PDF_SFTP_PORT", "22")),
-        "user": env("RECEIPT_PDF_SFTP_USER"),
-        "password": env("RECEIPT_PDF_SFTP_PASSWORD"),
-        "key": env("RECEIPT_PDF_SFTP_KEY"),
-        "key_passphrase": env("RECEIPT_PDF_SFTP_KEY_PASSPHRASE"),
-        "known_hosts": env("RECEIPT_PDF_SFTP_KNOWN_HOSTS"),
-        "fingerprints": fingerprints,
-        "remote_dir": env("RECEIPT_PDF_SFTP_DIR"),
+        "port": int(env("RECEIPT_PDF_FTPS_PORT", "21")),
+        "user": env("RECEIPT_PDF_FTPS_USER"),
+        "password": env("RECEIPT_PDF_FTPS_PASSWORD"),
+        "remote_dir": env("RECEIPT_PDF_FTPS_DIR"),
         "public_base_url": env("RECEIPT_PDF_PUBLIC_BASE_URL").rstrip("/"),
         "upload_from": upload_from,
         "interval": max(5, int(env("RECEIPT_PDF_UPLOAD_INTERVAL", "60"))),

@@ -3,7 +3,7 @@
 
 Run from anywhere: `python3 deployment/generate_env_example.py`.
 The generated file contains dummy values only; optional feature blocks are
-commented out so a copied example starts without SFTP/TSE/training setup.
+commented out so a copied example starts without FTPS/TSE/training setup.
 """
 from __future__ import annotations
 
@@ -50,15 +50,11 @@ VALUES = {
     "RECEIPT_PHONE": "Telefon: 0000 / 00 00 00",
     "RECEIPT_URL": "www.example.org",
     "RECEIPT_PDF_UPLOAD_ENABLED": "1",
-    "RECEIPT_PDF_SFTP_HOST": "sftp.example.org",
-    "RECEIPT_PDF_SFTP_PORT": "22",
-    "RECEIPT_PDF_SFTP_USER": "change-me",
-    "RECEIPT_PDF_SFTP_PASSWORD": "change-me",
-    "RECEIPT_PDF_SFTP_KEY": "/home/wlkserver/.ssh/id_ed25519",
-    "RECEIPT_PDF_SFTP_KEY_PASSPHRASE": "change-me",
-    "RECEIPT_PDF_SFTP_KNOWN_HOSTS": "/etc/wlkserver/known_hosts",
-    "RECEIPT_PDF_SFTP_FINGERPRINTS": "SHA256:replace-me",
-    "RECEIPT_PDF_SFTP_DIR": "/httpdocs/quittung",
+    "RECEIPT_PDF_FTPS_HOST": "ftp.example.org",
+    "RECEIPT_PDF_FTPS_PORT": "21",
+    "RECEIPT_PDF_FTPS_USER": "change-me",
+    "RECEIPT_PDF_FTPS_PASSWORD": "change-me",
+    "RECEIPT_PDF_FTPS_DIR": "/Sites/www.example.org/quittung",
     "RECEIPT_PDF_PUBLIC_BASE_URL": "https://www.example.org/quittung",
     "RECEIPT_PDF_UPLOAD_FROM": "2026-01-01T00:00:00+01:00",
     "RECEIPT_PDF_UPLOAD_INTERVAL": "60",

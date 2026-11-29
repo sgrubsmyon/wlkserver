@@ -93,11 +93,9 @@ points here for the production setup.
 | `DSFINVK_EXPORT_DIR` | unset | Directory for the DSFinV-K ZIP written after every Tagesabschluss; unset means on-demand only |
 | `RECEIPT_NAME`, `RECEIPT_PHONE`, `RECEIPT_URL` | `DSFINVK_NAME` / empty | Shop header printed on receipts and receipt PDFs |
 | `TSE_SERIAL`, `TSE_SIG_ALGO`, `TSE_ZEITFORMAT`, `TSE_PUBLIC_KEY` | from latest settlement row | Fallbacks for the TSE values on receipt PDFs/TSE QR before the first Tagesabschluss has stored them |
-| `RECEIPT_PDF_UPLOAD_ENABLED` | `1` | `0` disables the SFTP upload worker (also forced off in training and tests) |
-| `RECEIPT_PDF_SFTP_HOST`, `_PORT`, `_USER`, `_PASSWORD` | unset / `22` | SFTP target for receipt PDFs; credentials belong in `.env` |
-| `RECEIPT_PDF_SFTP_KEY`, `_KEY_PASSPHRASE`, `_KNOWN_HOSTS` | unset | Alternative key login and optional `known_hosts` file; host keys are always verified |
-| `RECEIPT_PDF_SFTP_FINGERPRINTS` | unset | Comma/space-separated `SHA256:...` host-key allowlist; replaces `known_hosts` when set and accepts multiple keys (round robin/rotation) |
-| `RECEIPT_PDF_SFTP_DIR`, `RECEIPT_PDF_PUBLIC_BASE_URL` | unset | Dedicated remote directory and its public URL prefix, e.g. `https://www.weltladen-bonn.org/quittung` |
+| `RECEIPT_PDF_UPLOAD_ENABLED` | `1` | `0` disables the FTPS upload worker (also forced off in training and tests) |
+| `RECEIPT_PDF_FTPS_HOST`, `_PORT`, `_USER`, `_PASSWORD` | unset / `21` | Explicit-TLS FTP target for receipt PDFs; credentials belong in `.env` |
+| `RECEIPT_PDF_FTPS_DIR`, `RECEIPT_PDF_PUBLIC_BASE_URL` | unset | Dedicated remote directory and its public URL prefix, e.g. `https://www.weltladen-bonn.org/quittung` |
 | `RECEIPT_PDF_UPLOAD_FROM` | — | ISO timestamp; only receipts created at/after this moment are published (prevents backfilling old/test receipts) |
 | `RECEIPT_PDF_UPLOAD_INTERVAL` | `60` | Seconds between upload retry passes (minimum 5) |
 | `RECEIPT_PDF_RETENTION_DAYS` | `30` | Delete public PDFs older than this once a day; `0` disables cleanup |
@@ -108,19 +106,19 @@ points here for the production setup.
 
 `python/.env.example` is generated from this table by
 `deployment/generate_env_example.py`; do not edit it by hand. It contains
-dummy values and leaves optional blocks (training, TSE, SFTP, image/template
+dummy values and leaves optional blocks (training, TSE, FTPS, image/template
 dirs) commented out.
 
 Path rules for the receipt upload:
 
-- `RECEIPT_PDF_SFTP_DIR` may be absolute (`/httpdocs/quittung`) or relative to
-  the SFTP login home (`quittung`). Absolute paths are recommended; a leading
-  `/` is not required. Trailing slashes are ignored. In a chrooted SFTP account,
-  `/` is the chroot root, not the host filesystem root.
+- `RECEIPT_PDF_FTPS_DIR` may be absolute (`/Sites/example.org/quittung`) or
+  relative to the FTP login home (`quittung`). Absolute paths are recommended; a
+  leading `/` is not required. Trailing slashes are ignored. In a chrooted FTP
+  account, `/` is the chroot root, not the host filesystem root.
 - `RECEIPT_PDF_PUBLIC_BASE_URL` must be the matching **URL prefix without the
   filename**, e.g. `https://www.weltladen-bonn.org/quittung`; a trailing slash is
   ignored. The worker appends `/<token>.pdf`.
-- `RECEIPT_PDF_SFTP_DIR` must already exist and should be reserved for receipt
+- `RECEIPT_PDF_FTPS_DIR` must already exist and should be reserved for receipt
   PDFs; the daily cleanup deletes every old `.pdf` in it.
 
 Article pictures are files, not DB rows: `PUT /artikel/{id}/bild` (multipart
@@ -237,53 +235,39 @@ PDF adds the DSFinV-K TSE QR code (`V0;<clientID>;<processType>;<processData>;
 transaction failed or the signature/public key are not available yet. The
 `/aktuelle-quittung` QR display page is not implemented yet.
 
-### SFTP upload and retention
+### FTPS upload and retention
 
 `business/receipt_upload.py` runs a background thread inside the API process.
+It uses **explicit FTPS** (`AUTH TLS` on port 21, `PROT P` for the data
+channel) with `ssl.create_default_context()`, so the server certificate is
+validated against the normal CA store. There are no SSH host keys or
+fingerprint lists to maintain.
+
 It publishes pending PDFs atomically (`<token>.pdf.tmp` then rename), sets
 `uploaded_at` and `public_url`, and retries failed rows on the next pass. The
 remote directory must already exist; set `RECEIPT_PDF_PUBLIC_BASE_URL` to its
-public URL prefix. Host keys are verified (no automatic acceptance); add the
-server key to `~/.ssh/known_hosts`, point `RECEIPT_PDF_SFTP_KNOWN_HOSTS` at a
-dedicated file, or pin one or more SHA256 fingerprints in
-`RECEIPT_PDF_SFTP_FINGERPRINTS`. The fingerprint form is more robust for a
-round-robin host: all node keys can be listed, and planned rotations work by
-adding the new fingerprint before the hoster switches and removing the old one
-later. Unknown keys still fail the upload; receipts stay pending and are
-retried, so a rotation cannot lose data. Do not disable host-key checking.
-
-The fingerprints are SHA256 hashes of the host keys, not the base64 key text
-itself. Compute them from `ssh-keyscan`:
-
-```sh
-ssh-keyscan -p 22 sftp.example.org | ssh-keygen -lf -
-# 3072 SHA256:... sftp.example.org (RSA)
-# 256  SHA256:... sftp.example.org (ECDSA)
-# 256  SHA256:... sftp.example.org (ED25519)
-```
-
-Then list them comma-separated, e.g.:
-
-```env
-RECEIPT_PDF_SFTP_FINGERPRINTS=SHA256:...,SHA256:...,SHA256:...
-```
-
-`deployment/receipt_sftp_fingerprints.sh [host] [port]` runs the two commands
-and prints the finished `RECEIPT_PDF_SFTP_FINGERPRINTS=...` line (default:
-`webh05.biohost.net 22`).
-
-`ssh-keyscan` itself is unauthenticated, so verify the fingerprints against an
-independent source (hoster documentation/support/control panel) before trusting
-them. If `RECEIPT_PDF_SFTP_FINGERPRINTS` is set, it replaces `known_hosts`; the
-`known_hosts` path is only used when no fingerprints are configured.
+public URL prefix. A certificate error or rejected login leaves the receipt
+pending and is retried, so nothing is lost.
 
 Use a directory reserved for receipt PDFs: the daily cleanup deletes every old
 `.pdf` there. Set `RECEIPT_PDF_UPLOAD_FROM` to the go-live timestamp so
 existing/test receipts are not backfilled. Once a day the worker also deletes
 `.pdf` files older than `RECEIPT_PDF_RETENTION_DAYS` and `.pdf.tmp` files older
 than one day. Training mode and the test suite never upload. A partially
-configured SFTP target aborts startup instead of silently leaving receipts
+configured FTPS target aborts startup instead of silently leaving receipts
 unpublished.
+
+Example:
+
+```env
+RECEIPT_PDF_FTPS_HOST=webh05.biohost.net
+RECEIPT_PDF_FTPS_PORT=21
+RECEIPT_PDF_FTPS_USER=...
+RECEIPT_PDF_FTPS_PASSWORD=...
+RECEIPT_PDF_FTPS_DIR=/Sites/www.example.org/quittung
+RECEIPT_PDF_PUBLIC_BASE_URL=https://www.example.org/quittung
+RECEIPT_PDF_UPLOAD_FROM=2026-12-01T00:00:00+01:00
+```
 
 ## Admin access
 

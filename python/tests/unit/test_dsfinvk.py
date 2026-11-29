@@ -48,6 +48,7 @@ def _seed_export(session, monkeypatch):
     monkeypatch.setenv("DSFINVK_ORT", "Bonn")
     monkeypatch.setenv("DSFINVK_STRASSE", "Markt 1")
     monkeypatch.setenv("DSFINVK_LOC_STRASSE", "Markt 1")
+    monkeypatch.setenv("DSFINVK_LOC_USTID", "")
     monkeypatch.setenv("DSFINVK_PLZ", "53111")
     monkeypatch.setenv("DSFINVK_LAND", "DEU")
     monkeypatch.setenv("DSFINVK_STNR", "123/456/789")

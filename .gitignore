@@ -13,3 +13,6 @@ python/tse_commissioning.jsonl
 
 # Migration DB backups
 migrations/*/backup_*.sql
+
+# DSFinV-K-Exporte
+exporte/

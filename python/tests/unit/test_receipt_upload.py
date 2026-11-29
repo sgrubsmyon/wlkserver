@@ -1,8 +1,6 @@
-"""Receipt PDF upload worker: publishing, retries and remote cleanup."""
-import stat
+"""Receipt PDF upload worker: FTPS publishing, retries and remote cleanup."""
 import time
-from datetime import datetime, timezone
-from types import SimpleNamespace
+from datetime import datetime, timedelta, timezone
 
 import pytest
 
@@ -11,33 +9,33 @@ from python.business import receipt_upload
 from python.models import Verkauf, VerkaufPdf
 
 
-class FakeSFTP:
+class FakeFTP:
     def __init__(self):
         self.files = {}
         self.removed = []
-        self.attrs = []
+        self.mlsd_entries = []
+        self.commands = []
 
-    def putfo(self, flo, path, confirm=True):
-        self.files[path] = flo.read()
+    def storbinary(self, command, flo, blocksize=8192):
+        self.files[command.removeprefix("STOR ")] = flo.read()
 
-    def posix_rename(self, source, target):
+    def rename(self, source, target):
         self.files[target] = self.files.pop(source)
 
-    def chmod(self, path, mode):
-        pass
-
-    def remove(self, path):
+    def delete(self, path):
         self.removed.append(path)
         self.files.pop(path, None)
 
-    def listdir_attr(self, path):
-        return self.attrs
+    def sendcmd(self, command):
+        self.commands.append(command)
+        return "200 OK"
 
-    def close(self):
+    def mlsd(self, path, facts=None):
+        return iter(self.mlsd_entries)
+
+    def quit(self):
         pass
 
-
-class FakeClient:
     def close(self):
         pass
 
@@ -62,12 +60,9 @@ def _sale(session):
 def _settings():
     return {
         "host": "host",
-        "port": 22,
+        "port": 21,
         "user": "user",
         "password": "password",
-        "key": None,
-        "key_passphrase": None,
-        "known_hosts": None,
         "remote_dir": "/public/quittung",
         "public_base_url": "https://example.test/quittung",
         "upload_from": datetime(2020, 1, 1, tzinfo=timezone.utc),
@@ -78,15 +73,16 @@ def _settings():
 
 def test_upload_pending_publishes_pdf(session, monkeypatch):
     _, row = _sale(session)
-    sftp = FakeSFTP()
-    monkeypatch.setattr(receipt_upload, "_open_sftp", lambda settings: (FakeClient(), sftp))
+    ftp = FakeFTP()
+    monkeypatch.setattr(receipt_upload, "_open_ftp", lambda settings: ftp)
     monkeypatch.setattr(receipt_upload, "build_receipt", lambda session, verkauf: object())
     monkeypatch.setattr(receipt_upload, "render_pdf", lambda document: b"%PDF-test")
 
     result = receipt_upload.upload_pending(session, _settings())
 
     assert result == {"uploaded": 1, "failed": 0, "pending": 0}
-    assert sftp.files["/public/quittung/tok.pdf"] == b"%PDF-test"
+    assert ftp.files["/public/quittung/tok.pdf"] == b"%PDF-test"
+    assert ftp.commands == ["SITE CHMOD 644 /public/quittung/tok.pdf"]
     session.refresh(row)
     assert row.uploaded_at is not None
     assert row.public_url == "https://example.test/quittung/tok.pdf"
@@ -95,14 +91,12 @@ def test_upload_pending_publishes_pdf(session, monkeypatch):
 
 def test_upload_failure_is_recorded(session, monkeypatch):
     _, row = _sale(session)
-    monkeypatch.setattr(
-        receipt_upload, "_open_sftp", lambda settings: (FakeClient(), FakeSFTP())
-    )
+    monkeypatch.setattr(receipt_upload, "_open_ftp", lambda settings: FakeFTP())
     monkeypatch.setattr(receipt_upload, "build_receipt", lambda session, verkauf: object())
     monkeypatch.setattr(receipt_upload, "render_pdf", lambda document: b"%PDF-test")
     monkeypatch.setattr(
         receipt_upload, "_put_pdf",
-        lambda sftp, remote_dir, token, data: (_ for _ in ()).throw(OSError("denied")),
+        lambda ftp, remote_dir, token, data: (_ for _ in ()).throw(OSError("denied")),
     )
 
     result = receipt_upload.upload_pending(session, _settings())
@@ -114,72 +108,46 @@ def test_upload_failure_is_recorded(session, monkeypatch):
 
 
 def test_cleanup_removes_expired_pdfs_and_stale_temps():
-    sftp = FakeSFTP()
-    now = time.time()
-    sftp.attrs = [
-        SimpleNamespace(
-            filename="old.pdf", st_mode=stat.S_IFREG | 0o644, st_mtime=now - 40 * 86400
-        ),
-        SimpleNamespace(
-            filename="new.pdf", st_mode=stat.S_IFREG | 0o644, st_mtime=now - 86400
-        ),
-        SimpleNamespace(
-            filename="old.pdf.tmp", st_mode=stat.S_IFREG | 0o644, st_mtime=now - 2 * 86400
-        ),
-        SimpleNamespace(
-            filename="new.pdf.tmp", st_mode=stat.S_IFREG | 0o644, st_mtime=now - 60
-        ),
+    ftp = FakeFTP()
+    now = datetime.now(timezone.utc)
+    ftp.mlsd_entries = [
+        ("old.pdf", {"type": "file", "modify": (now - timedelta(days=40)).strftime("%Y%m%d%H%M%S")}),
+        ("new.pdf", {"type": "file", "modify": (now - timedelta(days=1)).strftime("%Y%m%d%H%M%S")}),
+        ("old.pdf.tmp", {"type": "file", "modify": (now - timedelta(days=2)).strftime("%Y%m%d%H%M%S")}),
+        ("new.pdf.tmp", {"type": "file", "modify": now.strftime("%Y%m%d%H%M%S")}),
     ]
 
-    assert receipt_upload._cleanup_sftp(sftp, "/public/quittung", 30) == 2
-    assert set(sftp.removed) == {
+    assert receipt_upload._cleanup_ftp(ftp, "/public/quittung", 30) == 2
+    assert set(ftp.removed) == {
         "/public/quittung/old.pdf",
         "/public/quittung/old.pdf.tmp",
     }
 
 
-def test_fingerprint_policy_accepts_only_pinned_keys():
-    import paramiko
-
-    key = paramiko.RSAKey.generate(1024)
-    allowed = receipt_upload._sha256_fingerprint(key)
-    receipt_upload._FingerprintPolicy([allowed]).missing_host_key(
-        None, "host", key
-    )
-
-    other = paramiko.RSAKey.generate(1024)
-    with pytest.raises(paramiko.SSHException, match="not in"):
-        receipt_upload._FingerprintPolicy([allowed]).missing_host_key(
-            None, "host", other
-        )
-
-
-def test_fingerprints_are_parsed(monkeypatch):
+def test_partial_ftps_configuration_fails(monkeypatch):
     monkeypatch.setenv("RECEIPT_PDF_UPLOAD_ENABLED", "1")
-    monkeypatch.setenv("RECEIPT_PDF_SFTP_HOST", "host")
-    monkeypatch.setenv("RECEIPT_PDF_SFTP_USER", "user")
-    monkeypatch.setenv("RECEIPT_PDF_SFTP_PASSWORD", "password")
-    monkeypatch.setenv("RECEIPT_PDF_SFTP_DIR", "/quittung")
-    monkeypatch.setenv("RECEIPT_PDF_PUBLIC_BASE_URL", "https://example.test/quittung")
-    monkeypatch.setenv("RECEIPT_PDF_UPLOAD_FROM", "2026-12-01T00:00:00+01:00")
-    monkeypatch.setenv(
-        "RECEIPT_PDF_SFTP_FINGERPRINTS", "SHA256:abc=, SHA256:def"
-    )
-
-    settings = config.receipt_pdf_settings()
-
-    assert settings["fingerprints"] == ("SHA256:abc=", "SHA256:def")
-
-
-def test_partial_sftp_configuration_fails(monkeypatch):
-    monkeypatch.setenv("RECEIPT_PDF_UPLOAD_ENABLED", "1")
-    monkeypatch.setenv("RECEIPT_PDF_SFTP_HOST", "host")
-    monkeypatch.setenv("RECEIPT_PDF_SFTP_USER", "user")
-    monkeypatch.delenv("RECEIPT_PDF_SFTP_PASSWORD", raising=False)
-    monkeypatch.delenv("RECEIPT_PDF_SFTP_KEY", raising=False)
+    monkeypatch.setenv("RECEIPT_PDF_FTPS_HOST", "host")
+    monkeypatch.setenv("RECEIPT_PDF_FTPS_USER", "user")
+    monkeypatch.delenv("RECEIPT_PDF_FTPS_PASSWORD", raising=False)
 
     with pytest.raises(RuntimeError, match="incomplete"):
         config.receipt_pdf_settings()
+
+
+def test_ftps_settings_default_to_port_21(monkeypatch):
+    monkeypatch.setenv("RECEIPT_PDF_UPLOAD_ENABLED", "1")
+    monkeypatch.setenv("RECEIPT_PDF_FTPS_HOST", "host")
+    monkeypatch.setenv("RECEIPT_PDF_FTPS_USER", "user")
+    monkeypatch.setenv("RECEIPT_PDF_FTPS_PASSWORD", "password")
+    monkeypatch.setenv("RECEIPT_PDF_FTPS_DIR", "/quittung")
+    monkeypatch.setenv("RECEIPT_PDF_PUBLIC_BASE_URL", "https://example.test/quittung")
+    monkeypatch.setenv("RECEIPT_PDF_UPLOAD_FROM", "2026-12-01T00:00:00+01:00")
+    monkeypatch.delenv("RECEIPT_PDF_FTPS_PORT", raising=False)
+
+    settings = config.receipt_pdf_settings()
+
+    assert settings["port"] == 21
+    assert settings["remote_dir"] == "/quittung"
 
 
 def test_old_tokens_are_not_published(session, monkeypatch):
@@ -188,7 +156,7 @@ def test_old_tokens_are_not_published(session, monkeypatch):
     session.add(row)
     session.commit()
     monkeypatch.setattr(
-        receipt_upload, "_open_sftp",
+        receipt_upload, "_open_ftp",
         lambda settings: (_ for _ in ()).throw(AssertionError("must not connect")),
     )
 
