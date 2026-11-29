@@ -152,6 +152,13 @@ def receipt_pdf_settings() -> dict | None:
         ) from exc
     if upload_from.tzinfo is None:
         upload_from = upload_from.replace(tzinfo=timezone.utc)
+    fingerprints = tuple(
+        value.strip()
+        for value in (env("RECEIPT_PDF_SFTP_FINGERPRINTS", "") or "")
+        .replace(",", " ")
+        .split()
+        if value.strip()
+    )
     return {
         "host": host,
         "port": int(env("RECEIPT_PDF_SFTP_PORT", "22")),
@@ -160,6 +167,7 @@ def receipt_pdf_settings() -> dict | None:
         "key": env("RECEIPT_PDF_SFTP_KEY"),
         "key_passphrase": env("RECEIPT_PDF_SFTP_KEY_PASSPHRASE"),
         "known_hosts": env("RECEIPT_PDF_SFTP_KNOWN_HOSTS"),
+        "fingerprints": fingerprints,
         "remote_dir": env("RECEIPT_PDF_SFTP_DIR"),
         "public_base_url": env("RECEIPT_PDF_PUBLIC_BASE_URL").rstrip("/"),
         "upload_from": upload_from,

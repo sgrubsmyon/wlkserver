@@ -138,6 +138,39 @@ def test_cleanup_removes_expired_pdfs_and_stale_temps():
     }
 
 
+def test_fingerprint_policy_accepts_only_pinned_keys():
+    import paramiko
+
+    key = paramiko.RSAKey.generate(1024)
+    allowed = receipt_upload._sha256_fingerprint(key)
+    receipt_upload._FingerprintPolicy([allowed]).missing_host_key(
+        None, "host", key
+    )
+
+    other = paramiko.RSAKey.generate(1024)
+    with pytest.raises(paramiko.SSHException, match="not in"):
+        receipt_upload._FingerprintPolicy([allowed]).missing_host_key(
+            None, "host", other
+        )
+
+
+def test_fingerprints_are_parsed(monkeypatch):
+    monkeypatch.setenv("RECEIPT_PDF_UPLOAD_ENABLED", "1")
+    monkeypatch.setenv("RECEIPT_PDF_SFTP_HOST", "host")
+    monkeypatch.setenv("RECEIPT_PDF_SFTP_USER", "user")
+    monkeypatch.setenv("RECEIPT_PDF_SFTP_PASSWORD", "password")
+    monkeypatch.setenv("RECEIPT_PDF_SFTP_DIR", "/quittung")
+    monkeypatch.setenv("RECEIPT_PDF_PUBLIC_BASE_URL", "https://example.test/quittung")
+    monkeypatch.setenv("RECEIPT_PDF_UPLOAD_FROM", "2026-12-01T00:00:00+01:00")
+    monkeypatch.setenv(
+        "RECEIPT_PDF_SFTP_FINGERPRINTS", "SHA256:abc=, SHA256:def"
+    )
+
+    settings = config.receipt_pdf_settings()
+
+    assert settings["fingerprints"] == ("SHA256:abc=", "SHA256:def")
+
+
 def test_partial_sftp_configuration_fails(monkeypatch):
     monkeypatch.setenv("RECEIPT_PDF_UPLOAD_ENABLED", "1")
     monkeypatch.setenv("RECEIPT_PDF_SFTP_HOST", "host")

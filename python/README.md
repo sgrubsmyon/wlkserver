@@ -93,6 +93,7 @@ once). `.env` is git-ignored — never commit secrets.
 | `RECEIPT_PDF_UPLOAD_ENABLED` | `1` | `0` disables the SFTP upload worker (also forced off in training and tests) |
 | `RECEIPT_PDF_SFTP_HOST`, `_PORT`, `_USER`, `_PASSWORD` | unset / `22` | SFTP target for receipt PDFs; credentials belong in `.env` |
 | `RECEIPT_PDF_SFTP_KEY`, `_KEY_PASSPHRASE`, `_KNOWN_HOSTS` | unset | Alternative key login and optional `known_hosts` file; host keys are always verified |
+| `RECEIPT_PDF_SFTP_FINGERPRINTS` | unset | Comma/space-separated `SHA256:...` host-key allowlist; replaces `known_hosts` when set and accepts multiple keys (round robin/rotation) |
 | `RECEIPT_PDF_SFTP_DIR`, `RECEIPT_PDF_PUBLIC_BASE_URL` | unset | Dedicated remote directory and its public URL prefix, e.g. `https://www.weltladen-bonn.org/quittung` |
 | `RECEIPT_PDF_UPLOAD_FROM` | — | ISO timestamp; only receipts created at/after this moment are published (prevents backfilling old/test receipts) |
 | `RECEIPT_PDF_UPLOAD_INTERVAL` | `60` | Seconds between upload retry passes (minimum 5) |
@@ -222,14 +223,21 @@ It publishes pending PDFs atomically (`<token>.pdf.tmp` then rename), sets
 `uploaded_at` and `public_url`, and retries failed rows on the next pass. The
 remote directory must already exist; set `RECEIPT_PDF_PUBLIC_BASE_URL` to its
 public URL prefix. Host keys are verified (no automatic acceptance); add the
-server key to `~/.ssh/known_hosts` or point `RECEIPT_PDF_SFTP_KNOWN_HOSTS` at a
-dedicated file. Use a directory reserved for receipt PDFs: the daily cleanup
-deletes every old `.pdf` there. Set `RECEIPT_PDF_UPLOAD_FROM` to the go-live
-timestamp so existing/test receipts are not backfilled. Once a day the worker
-also deletes `.pdf` files older than `RECEIPT_PDF_RETENTION_DAYS` and
-`.pdf.tmp` files older than one day. Training mode and the test suite never
-upload. A partially configured SFTP target aborts startup instead of silently
-leaving receipts unpublished.
+server key to `~/.ssh/known_hosts`, point `RECEIPT_PDF_SFTP_KNOWN_HOSTS` at a
+dedicated file, or pin one or more SHA256 fingerprints in
+`RECEIPT_PDF_SFTP_FINGERPRINTS`. The fingerprint form is more robust for a
+round-robin host: all node keys can be listed, and planned rotations work by
+adding the new fingerprint before the hoster switches and removing the old one
+later. Unknown keys still fail the upload; receipts stay pending and are
+retried, so a rotation cannot lose data. Do not disable host-key checking.
+
+Use a directory reserved for receipt PDFs: the daily cleanup deletes every old
+`.pdf` there. Set `RECEIPT_PDF_UPLOAD_FROM` to the go-live timestamp so
+existing/test receipts are not backfilled. Once a day the worker also deletes
+`.pdf` files older than `RECEIPT_PDF_RETENTION_DAYS` and `.pdf.tmp` files older
+than one day. Training mode and the test suite never upload. A partially
+configured SFTP target aborts startup instead of silently leaving receipts
+unpublished.
 
 ## Admin access
 

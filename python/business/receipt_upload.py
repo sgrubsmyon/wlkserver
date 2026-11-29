@@ -7,6 +7,8 @@ directory (the authoritative receipts stay in the database/TSE).
 """
 from __future__ import annotations
 
+import base64
+import hashlib
 import logging
 import posixpath
 import stat
@@ -29,15 +31,47 @@ _stop_event: threading.Event | None = None
 _CLEANUP_INTERVAL = 24 * 60 * 60
 
 
+def _sha256_fingerprint(key) -> str:
+    digest = hashlib.sha256(key.asbytes()).digest()
+    return "SHA256:" + base64.b64encode(digest).decode("ascii").rstrip("=")
+
+
+class _FingerprintPolicy:
+    """Accept only explicitly pinned host keys (round robin / rotation)."""
+
+    def __init__(self, allowed):
+        self.allowed = set()
+        for value in allowed:
+            value = value.strip()
+            if value.upper().startswith("SHA256:"):
+                value = value[7:]
+            self.allowed.add(("SHA256:" + value).rstrip("="))
+
+    def missing_host_key(self, client, hostname, key):
+        import paramiko
+
+        fingerprint = _sha256_fingerprint(key)
+        if fingerprint not in self.allowed:
+            raise paramiko.SSHException(
+                f"host key {fingerprint} for {hostname} is not in "
+                "RECEIPT_PDF_SFTP_FINGERPRINTS"
+            )
+
+
 def _open_sftp(settings: dict):
     """Open an SFTP session with strict host-key checking."""
     import paramiko
 
     client = paramiko.SSHClient()
-    client.load_system_host_keys()
-    if settings.get("known_hosts"):
-        client.load_host_keys(settings["known_hosts"])
-    client.set_missing_host_key_policy(paramiko.RejectPolicy())
+    if settings.get("fingerprints"):
+        client.set_missing_host_key_policy(
+            _FingerprintPolicy(settings["fingerprints"])
+        )
+    else:
+        client.load_system_host_keys()
+        if settings.get("known_hosts"):
+            client.load_host_keys(settings["known_hosts"])
+        client.set_missing_host_key_policy(paramiko.RejectPolicy())
     client.connect(
         settings["host"],
         port=settings["port"],
