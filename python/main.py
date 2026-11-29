@@ -23,7 +23,7 @@ from .routers import (
   zaehlprotokoll, bestellung,
   tse,
   auth, users, import_export, training, warenkorb,
-  quittung,
+  quittung, aktuelle_quittung,
 )
 
 
@@ -81,6 +81,7 @@ for router in protected_routers:
     app.include_router(router, dependencies=[Depends(require_user)])
 app.include_router(auth.router)
 app.include_router(quittung.router)
+app.include_router(aktuelle_quittung.router)
 # app.include_router(
 #     admin.router,
 #     prefix="/admin",

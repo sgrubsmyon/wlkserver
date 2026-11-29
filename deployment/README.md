@@ -200,6 +200,13 @@ Result: `https://wlk.example.lan/` is the client, `https://wlk.example.lan/api/`
 the API. Because both share an origin, CORS is not involved in production; the
 `CORS_ORIGINS` allowlist remains only for the Vite dev server on port 5173.
 
+The same config exposes `https://wlk.example.lan/aktuelle-quittung` for the
+phone at the counter. It has no login but is restricted to the private address
+ranges in the nginx `location ^~ /aktuelle-quittung` block. If your shop LAN
+uses a different range, adjust the `allow` lines before deploying. The page
+shows the latest receipt only after its PDF upload succeeded; it polls the
+status every 3 seconds.
+
 ## 7. Backups
 
 `deployment/backup_db.sh` dumps the database from the credentials in

@@ -269,6 +269,22 @@ RECEIPT_PDF_PUBLIC_BASE_URL=https://www.example.org/quittung
 RECEIPT_PDF_UPLOAD_FROM=2026-12-01T00:00:00+01:00
 ```
 
+### Aktuelle Quittung (QR display)
+
+`GET /aktuelle-quittung` serves a small HTML page for a phone at the counter:
+the latest receipt as a server-generated QR code (`segno`), no login. It
+polls `/aktuelle-quittung/status` every 3 seconds and updates the image without
+a reload. The QR is only shown when the latest sale's PDF has actually been
+uploaded; before that it says "Beleg wird vorbereitet …", and on an upload
+error "Beleg derzeit nicht verfügbar". `GET /aktuelle-quittung/qr.svg?token=…`
+returns the SVG for an uploaded token only. All three responses use
+`Cache-Control: no-store` and `X-Robots-Tag: noindex`.
+
+The page is **not** protected by authentication. It must be restricted to the
+local network in nginx (`location ^~ /aktuelle-quittung`, `allow` the RFC1918
+ranges, `deny all`), as in `deployment/nginx-wlkserver.conf`. A phone outside
+the shop LAN must not be able to read the latest receipt token.
+
 ## Admin access
 
 Admin-only endpoints (POST/PATCH/DELETE on `/mwst` and `/pfand`, all `/users`
