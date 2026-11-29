@@ -231,6 +231,27 @@ adding the new fingerprint before the hoster switches and removing the old one
 later. Unknown keys still fail the upload; receipts stay pending and are
 retried, so a rotation cannot lose data. Do not disable host-key checking.
 
+The fingerprints are SHA256 hashes of the host keys, not the base64 key text
+itself. Compute them from `ssh-keyscan`:
+
+```sh
+ssh-keyscan -p 22 sftp.example.org | ssh-keygen -lf -
+# 3072 SHA256:... sftp.example.org (RSA)
+# 256  SHA256:... sftp.example.org (ECDSA)
+# 256  SHA256:... sftp.example.org (ED25519)
+```
+
+Then list them comma-separated, e.g.:
+
+```env
+RECEIPT_PDF_SFTP_FINGERPRINTS=SHA256:...,SHA256:...,SHA256:...
+```
+
+`ssh-keyscan` itself is unauthenticated, so verify the fingerprints against an
+independent source (hoster documentation/support/control panel) before trusting
+them. If `RECEIPT_PDF_SFTP_FINGERPRINTS` is set, it replaces `known_hosts`; the
+`known_hosts` path is only used when no fingerprints are configured.
+
 Use a directory reserved for receipt PDFs: the daily cleanup deletes every old
 `.pdf` there. Set `RECEIPT_PDF_UPLOAD_FROM` to the go-live timestamp so
 existing/test receipts are not backfilled. Once a day the worker also deletes
