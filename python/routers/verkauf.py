@@ -27,6 +27,7 @@ from ..dependencies import require_user
 from ..models import User
 from .. import config
 from ..business.receipt import build_receipt, ensure_receipt_token, render_escpos
+from ..business.receipt_upload import kick_upload_worker
 from ..business.sale_workflow import create_sale
 from ..business.storno_logic import storno_sale
 from ..utils.pagination import paginate
@@ -211,6 +212,7 @@ def show_online_quittung(beleg_nr: int, session: SessionDep):
             detail="Online-Quittung ist nicht konfiguriert (FTPS fehlt).",
         )
     row = ensure_receipt_token(session, beleg_nr, settings["retention_days"])
+    kick_upload_worker()
     return {
         "beleg_nr": row.beleg_nr,
         "token": row.token,

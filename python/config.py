@@ -155,6 +155,9 @@ def receipt_pdf_settings() -> dict | None:
         ) from exc
     if upload_from.tzinfo is None:
         upload_from = upload_from.replace(tzinfo=timezone.utc)
+    # MariaDB/TIMESTAMP comparison drops tzinfo; bind it as naive UTC instead
+    # of letting "+01:00" be interpreted as UTC midnight.
+    upload_from = upload_from.astimezone(timezone.utc).replace(tzinfo=None)
     return {
         "host": host,
         "port": int(env("RECEIPT_PDF_FTPS_PORT", "21")),

@@ -167,6 +167,20 @@ def test_ftps_settings_default_to_port_21(monkeypatch):
     assert settings["remote_dir"] == "/quittung"
 
 
+def test_upload_from_is_bound_as_naive_utc(monkeypatch):
+    monkeypatch.setenv("RECEIPT_PDF_UPLOAD_ENABLED", "1")
+    monkeypatch.setenv("RECEIPT_PDF_FTPS_HOST", "host")
+    monkeypatch.setenv("RECEIPT_PDF_FTPS_USER", "user")
+    monkeypatch.setenv("RECEIPT_PDF_FTPS_PASSWORD", "password")
+    monkeypatch.setenv("RECEIPT_PDF_FTPS_DIR", "/quittung")
+    monkeypatch.setenv("RECEIPT_PDF_PUBLIC_BASE_URL", "https://example.test/quittung")
+    monkeypatch.setenv("RECEIPT_PDF_UPLOAD_FROM", "2026-11-29T00:00:00+01:00")
+
+    settings = config.receipt_pdf_settings()
+
+    assert settings["upload_from"] == datetime(2026, 11, 28, 23, 0)
+
+
 def test_old_tokens_are_not_published(session, monkeypatch):
     _, row = _sale(session)
     row.created_at = datetime(2019, 1, 1, tzinfo=timezone.utc)

@@ -8,6 +8,7 @@ from sqlmodel import select
 from python import config
 from python.main import app
 from python.models import Verkauf, VerkaufPdf
+from python.routers import verkauf as verkauf_router
 from python.session import get_session
 
 
@@ -51,6 +52,8 @@ def _settings():
 
 def test_recent_receipt_is_only_moved_to_the_front(client, session, monkeypatch):
     monkeypatch.setattr(config, "receipt_pdf_settings", _settings)
+    kicked = []
+    monkeypatch.setattr(verkauf_router, "kick_upload_worker", lambda: kicked.append(True))
     sale = _sale(session)
     row = _row(session, sale, "recent-token", age_days=1)
     old_displayed = row.displayed_at
@@ -60,6 +63,7 @@ def test_recent_receipt_is_only_moved_to_the_front(client, session, monkeypatch)
     assert response.status_code == 200
     assert response.json()["token"] == "recent-token"
     assert response.json()["status"] == "ready"
+    assert kicked == [True]
     session.refresh(row)
     assert row.token == "recent-token"
     assert row.displayed_at > old_displayed
