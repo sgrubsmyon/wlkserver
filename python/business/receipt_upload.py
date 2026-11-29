@@ -27,6 +27,7 @@ logger = logging.getLogger(__name__)
 
 _worker: threading.Thread | None = None
 _stop_event: threading.Event | None = None
+_wake_event: threading.Event | None = None
 _CLEANUP_INTERVAL = 24 * 60 * 60
 
 
@@ -184,7 +185,15 @@ def cleanup_remote(session: Session, settings: dict | None = None) -> int:
     return len(deleted)
 
 
-def _run_worker(stop_event: threading.Event, settings: dict) -> None:
+def kick_upload_worker() -> None:
+    """Wake the uploader after a sale instead of waiting for the next interval."""
+    if _wake_event is not None:
+        _wake_event.set()
+
+
+def _run_worker(
+    stop_event: threading.Event, wake_event: threading.Event, settings: dict
+) -> None:
     last_cleanup = 0.0
     while not stop_event.is_set():
         try:
@@ -204,12 +213,13 @@ def _run_worker(stop_event: threading.Event, settings: dict) -> None:
                     logger.info("Removed %s expired receipt PDFs", removed)
         except Exception:
             logger.exception("Receipt PDF upload/cleanup failed")
-        stop_event.wait(settings["interval"])
+        wake_event.wait(settings["interval"])
+        wake_event.clear()
 
 
 def start_upload_worker() -> None:
     """Start the background uploader unless disabled or in training mode."""
-    global _worker, _stop_event
+    global _worker, _stop_event, _wake_event
     if _worker is not None and _worker.is_alive():
         return
     if config.training_mode():
@@ -220,8 +230,9 @@ def start_upload_worker() -> None:
         logger.info("Receipt PDF upload disabled (RECEIPT_PDF_FTPS_HOST not set)")
         return
     _stop_event = threading.Event()
+    _wake_event = threading.Event()
     _worker = threading.Thread(
-        target=_run_worker, args=(_stop_event, settings),
+        target=_run_worker, args=(_stop_event, _wake_event, settings),
         name="receipt-upload", daemon=True,
     )
     _worker.start()
@@ -233,10 +244,13 @@ def start_upload_worker() -> None:
 
 def stop_upload_worker() -> None:
     """Ask the uploader to stop and wait briefly for the current job."""
-    global _worker, _stop_event
+    global _worker, _stop_event, _wake_event
     if _stop_event is not None:
         _stop_event.set()
+    if _wake_event is not None:
+        _wake_event.set()
     if _worker is not None:
         _worker.join(timeout=10)
     _worker = None
     _stop_event = None
+    _wake_event = None

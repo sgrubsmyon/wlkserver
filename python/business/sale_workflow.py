@@ -31,6 +31,7 @@ from .cash_register import (
     update_kassenstand_for_sale,
 )
 from .receipt import add_receipt_pdf
+from .receipt_upload import kick_upload_worker
 from .special_artikel import SPECIAL_ARTIKEL
 from .tse_signing import get_open_transaction, sign_receipt
 from .vat_calculator import calculate_mwst_values_in_beleg
@@ -805,6 +806,7 @@ def create_sale(session: Session, payload, user_id=None):
         user_id,
         transaction_id=getattr(payload, "tse_transaction_id", None),
     )
+    kick_upload_worker()
     return new_v, change, ec_warning
 
 

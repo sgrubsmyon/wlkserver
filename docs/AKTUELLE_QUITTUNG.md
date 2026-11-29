@@ -3,7 +3,8 @@
 `/aktuelle-quittung` is a small, unauthenticated page that shows the receipt
 currently selected for the customer: receipt number, total, sale date/time and
 a QR code pointing to the public PDF. It polls every 3 seconds, so a new sale
-appears without reloading the page.
+appears without reloading the page. Each sale also wakes the FTPS worker
+immediately, so normally only the upload and the 3-second poll remain.
 
 ## URLs
 

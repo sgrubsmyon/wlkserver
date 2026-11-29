@@ -251,10 +251,12 @@ validated against the normal CA store. There are no SSH host keys or
 fingerprint lists to maintain.
 
 It publishes pending PDFs atomically (`<token>.pdf.tmp` then rename), sets
-`uploaded_at` and `public_url`, and retries failed rows on the next pass. The
-remote directory must already exist; set `RECEIPT_PDF_PUBLIC_BASE_URL` to its
-public URL prefix. A certificate error or rejected login leaves the receipt
-pending and is retried, so nothing is lost.
+`uploaded_at` and `public_url`, and retries failed rows on the next pass. A
+completed sale wakes the worker immediately (no wait for the next interval);
+`RECEIPT_PDF_UPLOAD_INTERVAL` only controls retry passes. The remote directory
+must already exist; set `RECEIPT_PDF_PUBLIC_BASE_URL` to its public URL prefix.
+A certificate error or rejected login leaves the receipt pending and is
+retried, so nothing is lost.
 
 Use a directory reserved for receipt PDFs: the daily cleanup deletes every old
 `.pdf` there and the matching `verkauf_pdf` row, so a later online request can

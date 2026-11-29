@@ -16,6 +16,7 @@ from ..models import (
 )
 from ..repositories import storno_of
 from .receipt import add_receipt_pdf
+from .receipt_upload import kick_upload_worker
 from .tse_signing import sign_receipt
 from .vat_calculator import _to_decimal
 
@@ -268,6 +269,7 @@ def storno_sale(
         ).all()
     }
     sign_receipt(session, storno.beleg_nr, gross, False, user_id)  # refund always "Bar"
+    kick_upload_worker()
     return storno
 
 
