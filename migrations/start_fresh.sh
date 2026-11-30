@@ -53,3 +53,8 @@ echo "***"
 echo "*** MIGRATION 07: RECEIPT DISPLAY/PRINT STATE ***"
 echo "***"
 $SCRIPT_DIR/07_verkauf_pdf_display/migrate.sh
+echo ""
+echo "***"
+echo "*** MIGRATION 08: RECHNUNGS_NR TO BELEG_NR ***"
+echo "***"
+$SCRIPT_DIR/08_beleg_nr/migrate.sh
