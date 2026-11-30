@@ -6,6 +6,13 @@ a QR code pointing to the public PDF. It polls every 3 seconds, so a new sale
 appears without reloading the page. Each sale also wakes the FTPS worker
 immediately, so normally only the upload and the 3-second poll remain.
 
+**Privacy timeout:** the receipt is visible for `RECEIPT_QR_VISIBLE_SECONDS`
+(default 120, i.e. 2 minutes) after the sale or after clicking "Online-Quittung"
+in the Verkäufe page. After that the page turns completely black; the status
+endpoint returns no receipt data, the QR endpoint returns 404 and the print
+endpoint returns 409. The page keeps polling invisibly, so the next sale or the
+next "Online-Quittung" action makes it visible again.
+
 ## URLs
 
 - Dev server (FastAPI, not Vite): `http://<dev-host>:8000/aktuelle-quittung`

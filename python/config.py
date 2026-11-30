@@ -120,6 +120,11 @@ def receipt_pdf_retention_days() -> int:
     return max(0, int(env("RECEIPT_PDF_RETENTION_DAYS", "30")))
 
 
+def receipt_qr_visible_seconds() -> int:
+    """How long the local receipt QR page shows a receipt; then it goes black."""
+    return max(0, int(env("RECEIPT_QR_VISIBLE_SECONDS", "120")))
+
+
 def receipt_pdf_settings() -> dict | None:
     """FTPS upload settings; None when receipt upload is not configured.
 

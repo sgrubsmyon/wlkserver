@@ -1,5 +1,5 @@
 """Local QR display for the latest uploaded receipt."""
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import pytest
 from fastapi.testclient import TestClient
@@ -51,6 +51,7 @@ def test_page_is_available_without_login(client):
     assert "Bildschirm wach halten" in response.text
     assert "Online-Beleg derzeit nicht verfügbar" in response.text
     assert 'id="date"' in response.text
+    assert "body.blackout" in response.text
     assert response.headers["cache-control"] == "no-store"
     assert "noindex" in response.headers["x-robots-tag"]
 
@@ -81,13 +82,9 @@ def test_failed_receipt_is_reported(client, session):
 
 
 def test_ready_receipt_has_qr_meta_and_uses_only_latest(client, session):
-    _receipt(
-        session, 1, "old-token", created_at=datetime(2026, 1, 1, tzinfo=timezone.utc)
-    )
-    _receipt(
-        session, 2, "new-token", created_at=datetime(2026, 1, 2, tzinfo=timezone.utc),
-        summe=12.5,
-    )
+    now = datetime.now(timezone.utc)
+    _receipt(session, 1, "old-token", created_at=now - timedelta(seconds=30))
+    _receipt(session, 2, "new-token", created_at=now, summe=12.5)
 
     status = client.get("/aktuelle-quittung/status").json()
     assert status["status"] == "ready"
@@ -104,6 +101,18 @@ def test_ready_receipt_has_qr_meta_and_uses_only_latest(client, session):
     assert 'xmlns="http://www.w3.org/2000/svg"' in qr.text
     assert client.get("/aktuelle-quittung/qr.svg?token=old-token").status_code == 200
     assert client.get("/aktuelle-quittung/qr.svg?token=unknown").status_code == 404
+
+
+def test_receipt_hides_after_the_visibility_window(client, session, monkeypatch):
+    monkeypatch.setattr("python.config.receipt_qr_visible_seconds", lambda: 120)
+    _receipt(
+        session, 1, "expired-token",
+        created_at=datetime.now(timezone.utc) - timedelta(minutes=5),
+    )
+
+    assert client.get("/aktuelle-quittung/status").json() == {"status": "hidden"}
+    assert client.get("/aktuelle-quittung/qr.svg?token=expired-token").status_code == 404
+    assert client.post("/aktuelle-quittung/print").status_code == 409
 
 
 def test_print_request_is_queued_and_acknowledged(client, session):

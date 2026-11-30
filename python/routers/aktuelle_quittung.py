@@ -4,7 +4,7 @@ The page is intentionally unauthenticated: it runs on a phone in the shop and
 shows only the last receipt, and only once its PDF has been uploaded. nginx
 restricts `/aktuelle-quittung` to the local network.
 """
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from io import BytesIO
 
 from fastapi import APIRouter, HTTPException, Response
@@ -13,6 +13,7 @@ from sqlmodel import select
 
 import segno
 
+from .. import config
 from ..models import Verkauf, VerkaufPdf
 from ..session import SessionDep
 
@@ -36,6 +37,8 @@ _PAGE = """<!doctype html>
     font-family: system-ui, sans-serif;
     text-align: center;
   }
+  body.blackout { background: #000000; }
+  body.blackout main { display: none; }
   main { padding: 1rem; max-width: 34rem; }
   h1 { font-size: 1.4rem; }
   p { margin: 0.75rem 0; }
@@ -97,6 +100,18 @@ _PAGE = """<!doctype html>
     try {
       const response = await fetch('/aktuelle-quittung/status', { cache: 'no-store' });
       const state = await response.json();
+      if (state.status === 'hidden') {
+        document.body.classList.add('blackout');
+        meta.textContent = '';
+        dateLine.textContent = '';
+        qr.style.display = 'none';
+        qr.removeAttribute('src');
+        currentToken = null;
+        printButton.hidden = true;
+        message.textContent = '';
+        return;
+      }
+      document.body.classList.remove('blackout');
       showMeta(state);
       if (state.status === 'ready') {
         if (state.token !== currentToken) {
@@ -200,6 +215,19 @@ def _current_row(session) -> VerkaufPdf | None:
     ).first()
 
 
+def _expired(row: VerkaufPdf) -> bool:
+    """True after RECEIPT_QR_VISIBLE_SECONDS from the last display action."""
+    if row.displayed_at is None:
+        return True
+    shown = row.displayed_at
+    if shown.tzinfo is None:
+        shown = shown.replace(tzinfo=timezone.utc)
+    return (
+        datetime.now(timezone.utc) - shown
+        > timedelta(seconds=config.receipt_qr_visible_seconds())
+    )
+
+
 def _receipt_meta(session, row: VerkaufPdf) -> dict:
     verkauf = session.get(Verkauf, row.beleg_nr)
     summe = None
@@ -222,6 +250,8 @@ def read_aktuelle_quittung_status(session: SessionDep) -> dict:
     row = _current_row(session)
     if row is None:
         return {"status": "none"}
+    if _expired(row):
+        return {"status": "hidden"}
     data = _receipt_meta(session, row)
     if row.uploaded_at is None or not row.public_url:
         data["status"] = "failed" if row.error else "pending"
@@ -239,7 +269,7 @@ def read_aktuelle_quittung_status(session: SessionDep) -> dict:
 def request_print(session: SessionDep) -> dict:
     """Queue a print job for the currently displayed receipt."""
     row = _current_row(session)
-    if row is None:
+    if row is None or _expired(row):
         raise HTTPException(status_code=409, detail="Keine Quittung verfügbar")
     row.print_requested_at = datetime.now(timezone.utc)
     row.print_printed_at = None
@@ -258,7 +288,7 @@ def read_aktuelle_quittung_qr(token: str, session: SessionDep) -> Response:
             VerkaufPdf.public_url.is_not(None),
         )
     ).first()
-    if row is None:
+    if row is None or _expired(row):
         raise HTTPException(status_code=404, detail="Quittung not found")
     buffer = BytesIO()
     segno.make(row.public_url, error="m").save(

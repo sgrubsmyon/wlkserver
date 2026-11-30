@@ -99,6 +99,7 @@ points here for the production setup.
 | `RECEIPT_PDF_UPLOAD_FROM` | — | ISO timestamp; only receipts created at/after this moment are published (prevents backfilling old/test receipts) |
 | `RECEIPT_PDF_UPLOAD_INTERVAL` | `60` | Seconds between upload retry passes (minimum 5) |
 | `RECEIPT_PDF_RETENTION_DAYS` | `30` | Delete public PDFs older than this once a day; `0` disables cleanup |
+| `RECEIPT_QR_VISIBLE_SECONDS` | `120` | How long `/aktuelle-quittung` shows the receipt after a sale or "Online-Quittung"; then the page turns black and status/QR/print are hidden |
 | `SOLL_MUENZ_KASSENSTAND`, `SOLL_SCHEIN_KASSENSTAND` | `50.00`, `100.00` | Target coin/note holdings for the Kassenstand reset suggestion |
 | `IMAGES_DIR` | unset | Directory with the article pictures (`<artikel_id>.jpg|png|webp`); unset disables the picture endpoints (503) |
 | `VORLAGEN_DIR` | `../git/vorlagen` | ODS templates for the exports (`Bestellvorlage_*.ods`, `Inventur.ods`, `Tages-/Monats-/Jahresabrechnung.ods`); a missing template fails that export |
@@ -285,7 +286,10 @@ RECEIPT_PDF_UPLOAD_FROM=2026-12-01T00:00:00+01:00
 the displayed receipt as a server-generated QR code (`segno`), no login. It
 shows receipt number, total and sale date/time above the QR, polls
 `/aktuelle-quittung/status` every 3 seconds and updates without a reload. The
-QR is only shown when the PDF has actually been uploaded; before that it says
+receipt is visible for `RECEIPT_QR_VISIBLE_SECONDS` (default 120) after the
+sale or the "Online-Quittung" action; after that the page is completely black
+and status/QR/print return no receipt data. The QR is only shown when the PDF
+has actually been uploaded; before that it says
 "Beleg wird vorbereitet …", and on an upload error
 "Online-Beleg derzeit nicht verfügbar." plus a "Stattdessen Beleg drucken"
 button. That button queues `POST /aktuelle-quittung/print`; the logged-in POS
