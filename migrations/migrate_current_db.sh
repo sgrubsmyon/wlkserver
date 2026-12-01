@@ -56,3 +56,8 @@ echo "***"
 echo "*** MIGRATION 08: RECHNUNGS_NR TO BELEG_NR ***"
 echo "***"
 $SCRIPT_DIR/08_beleg_nr/migrate.sh
+echo ""
+echo "***"
+echo "*** MIGRATION 09: ARTIKEL KOMMENTARE ***"
+echo "***"
+$SCRIPT_DIR/09_artikel_kommentare/migrate.sh

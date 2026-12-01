@@ -5,7 +5,7 @@ API schemas (Public/Create/Update/Details) live in `python/schemas`.
 from datetime import date, datetime, timezone
 from typing import Literal, Optional
 
-from sqlalchemy import DATE, DECIMAL, TIMESTAMP, Column, event
+from sqlalchemy import DATE, DECIMAL, TIMESTAMP, TEXT, Column, event
 from sqlalchemy.orm import backref
 from sqlmodel import Field, Relationship, SQLModel
 
@@ -106,6 +106,7 @@ class ArtikelBase(SQLModel):
     bestand: int | None = Field(default=None) # sa_column_kwargs={"unsigned": True}
     bio: bool | None = Field(default=None)
     vegan: bool | None = Field(default=None)
+    kommentare: str | None = Field(default=None, sa_column=Column(TEXT, nullable=True))
 
 
 # The table model

@@ -144,6 +144,7 @@ class ArtikelUpdate(SQLModel):
     bestand: int | None = None
     bio: bool | None = None
     vegan: bool | None = None
+    kommentare: str | None = None
 
 
 # For reading
@@ -470,6 +471,13 @@ class BestellungDetailsPublic(SQLModel):
     position: int
     artikel_id: int
     stueckzahl: int
+    # joined from `artikel` so the client can render an order without N+1 calls
+    artikel_name: str | None = None
+    artikel_nr: str | None = None
+    lieferant_kurzname: str | None = None
+    vk_preis: float | None = None
+    vpe: int | None = None
+    beliebtheit: int | None = None
 
 
 class BestellungDetailsCreate(SQLModel):

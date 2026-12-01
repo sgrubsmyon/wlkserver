@@ -25,7 +25,7 @@
 - [x] MwSt models (Base, Table, Public, Create, Update)
 - [x] Pfand models (Table, Public, Create, Update)
 - [x] Produktgruppe models (Base, Table, Public, Create, Update)
-- [x] Artikel models (Base, Table, Public, Create, Update) incl. nullable `bio`/`vegan` flags (migration `migrations/04_artikel_bio_vegan/`)
+- [x] Artikel models (Base, Table, Public, Create, Update) incl. nullable `bio`/`vegan` flags (migration `migrations/04_artikel_bio_vegan/`) and the nullable `kommentare` TEXT notes (migration `migrations/09_artikel_kommentare/`, shown read-only on the client's Bestellen page)
 - [x] Artikel pictures as files in `IMAGES_DIR` (not BLOBs): `GET`/`PUT`/`DELETE /artikel/{id}/bild`, JPEG/PNG/WebP checked by magic bytes, hardlink to the new id on versioning; no thumbnail/embedding in list responses yet
 - [x] Rabattaktion models (Base, Table, Public, Create, Update)
 - [x] Verkauf models (Base, Table, Public, Create)
@@ -64,7 +64,7 @@
 - [x] AbrechnungMonat router - CRD (delete-and-recreate) + /offen
 - [x] AbrechnungJahr router - CRD (delete-and-recreate) + /offen
 - [x] Zaehlprotokoll router - CRU + /abrechnung/{id}
-- [x] Bestellung router - CRUD incl. positions (`details` on create/update, returned by GET single)
+- [x] Bestellung router - CRUD incl. positions (`details` on create/update, returned by GET single); `GET /bestellung/{bestell_nr}` joins the article fields (`artikel_name`, `artikel_nr`, `lieferant_kurzname`, `vk_preis`, `vpe`, `beliebtheit`) so the client renders an order without N+1 calls (2026-12-01)
 - [x] TSE router - transaction CRUD + status/init + export endpoints (stub adapter)
 - [x] User self-service - `PATCH /auth/me` (own `pref_theme`), `POST /auth/passwort` (change own password, current one required) and admin `DELETE /users/{id}` (refused for the own account, the last active admin and accounts with bookkeeping references) (2026-11-17)
 - [x] Warenkorb router - stateless cart preview: `/hinzufuegen` (article + Pfand + active Rabattaktion), `/leergut` (negative Pfand row), `/rabatt` (per-article and receipt-level discount rows), `/summen` (subtotal, VAT split, discounts, change); shares `expand_details`/`receipt_discount_rows` with `POST /verkauf` so the preview cannot diverge from the receipt (2026-11-17)

@@ -2,11 +2,11 @@
 -- wlkserver: create the MariaDB database from scratch
 -- ============================================================
 -- Base schema: ../git/mysql/generateDB.sql (Java POS schema)
--- plus migrations/01..08 already applied:
+-- plus migrations/01..09 already applied:
 --   * all datetimes are TIMESTAMP (UTC)
 --   * user accounts, login log and `user_id` attribution columns
 --   * voucher number counter
---   * art.bio / art.vegan
+--   * art.bio / art.vegan / art.kommentare
 --   * no legacy `training_*` tables (training uses `kasse_training`)
 --   * receipt PDF token table (`verkauf_pdf`) with display/print state
 --   * sale numbers are `beleg_nr` (a sale at the counter is a Beleg, not a
@@ -107,6 +107,7 @@ CREATE TABLE artikel (
     aktiv BOOLEAN NOT NULL DEFAULT TRUE,
     bio BOOLEAN DEFAULT NULL,
     vegan BOOLEAN DEFAULT NULL,
+    kommentare TEXT DEFAULT NULL,
     PRIMARY KEY (artikel_id),
     FOREIGN KEY (lieferant_id) REFERENCES lieferant(lieferant_id),
     FOREIGN KEY (produktgruppen_id) REFERENCES produktgruppe(produktgruppen_id)

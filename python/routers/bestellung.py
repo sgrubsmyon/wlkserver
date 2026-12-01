@@ -94,13 +94,24 @@ def read_single_bestellung(bestell_nr: int, session: SessionDep) -> dict:
     b = session.get(Bestellung, bestell_nr)
     if not b:
         raise HTTPException(status_code=404, detail="Bestellung not found")
-    details = session.exec(
-        select(BestellungDetails)
+    rows = session.exec(
+        select(BestellungDetails, Artikel)
+        .join(Artikel, Artikel.artikel_id == BestellungDetails.artikel_id)
         .where(BestellungDetails.bestell_nr == bestell_nr, BestellungDetails.typ == b.typ)
         .order_by(BestellungDetails.position)
     ).all()
     obj = BestellungPublic.model_validate(b).model_dump()
-    obj["details"] = [BestellungDetailsPublic.model_validate(d).model_dump() for d in details]
+    obj["details"] = [
+        BestellungDetailsPublic.model_validate(d, update={
+            "artikel_name": a.artikel_name,
+            "artikel_nr": a.artikel_nr,
+            "lieferant_kurzname": a.lieferant.lieferant_kurzname if a.lieferant else None,
+            "vk_preis": a.vk_preis,
+            "vpe": a.vpe,
+            "beliebtheit": a.beliebtheit,
+        }).model_dump()
+        for d, a in rows
+    ]
     return obj
 
 

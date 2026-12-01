@@ -11,7 +11,7 @@ This document outlines the comprehensive implementation plan to complete the Fas
 ## Current Status Summary
 
 ### ✅ Already Implemented
-- **Database Models**: All core tables have SQLModel definitions in `python/models/tables.py` (`user_id` columns on all 8 transaction tables, nullable `artikel.bio`/`artikel.vegan`, migration `migrations/04_artikel_bio_vegan/`). The Java `training_*` models were removed: training mode now uses a separate sandbox database with the same schema
+- **Database Models**: All core tables have SQLModel definitions in `python/models/tables.py` (`user_id` columns on all 8 transaction tables, nullable `artikel.bio`/`artikel.vegan`, migration `migrations/04_artikel_bio_vegan/`, and `artikel.kommentare` TEXT notes, migration `migrations/09_artikel_kommentare/`). The Java `training_*` models were removed: training mode now uses a separate sandbox database with the same schema
 - **CRUD Operations**: All planned entities have CRUD functionality, including Bestellung positions (`details` embedded in the order payload) and the Java order types `LM`/`KHW`/`IVT` (default `LM`; `IVT` holds the inventory count). Article pictures are files in `IMAGES_DIR` (`GET`/`PUT`/`DELETE /artikel/{id}/bild`, hardlinked across article versions), not BLOBs
 - **Business Logic**: Modules under `python/business/` are wired into the main flows (VAT, sale workflow incl. vouchers/discounts and detail validation, storno incl. voucher/installment reversal and kassenstand reversal, cash-register side-effects incl. balance validation, DSFinV-K export, TSE signing of every sale/storno + TSE export + settlement TSE metadata best-effort, training sandbox). VAT module and sale workflow are Java-parity checked and fully tested. The 2026-10-28 audit gaps #1-#7 are closed, as is the edge-case validation pass (2026-10-31); remaining work is the untested TSE hardware adapter (see 5.1).
 - **User self-service**: own theme preference and password change in `routers/auth.py`; admin user deletion in `routers/users.py` (guarded)
@@ -337,7 +337,7 @@ The list endpoints of all three settlement levels (`/abrechnung/tag`, `/monat`, 
 
 **Required endpoints (full CRUD - the SQL user has INSERT, UPDATE, DELETE grants on `bestellung*`):**
 - GET /bestellung - List orders
-- GET /bestellung/{bestell_nr} - Get single order incl. its positions (`bestellung_details`)
+- GET /bestellung/{bestell_nr} - Get single order incl. its positions (`bestellung_details`); the positions carry the joined article fields (`artikel_name`, `artikel_nr`, `lieferant_kurzname`, `vk_preis`, `vpe`, `beliebtheit`) for the client's order view
 - POST /bestellung - Create new order incl. positions (the Java POS always saves header + positions together, see `Bestellen.abschliessen()`)
 - PATCH /bestellung/{bestell_nr} - Update order; a supplied `details` list replaces all positions
 - DELETE /bestellung/{bestell_nr} - Delete order incl. its positions
