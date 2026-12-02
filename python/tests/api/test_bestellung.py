@@ -98,3 +98,28 @@ def test_positions_validation(client, session):
         ],
     })
     assert r.status_code == 400
+
+
+
+def test_typ_disambiguates_the_order(client):
+    """`typ` selects the order; SQLite tests cannot hold two rows with one number."""
+    nr = client.post("/bestellung/", json={"typ": "LM", "jahr": 2026, "kw": 1}).json()["bestell_nr"]
+
+    assert client.get(f"/bestellung/{nr}?typ=LM").json()["typ"] == "LM"
+    assert client.get(f"/bestellung/{nr}?typ=KHW").status_code == 404
+    assert client.patch(f"/bestellung/{nr}?typ=KHW", json={"kw": 2}).status_code == 404
+    assert client.patch(f"/bestellung/{nr}?typ=LM", json={"kw": 2}).status_code == 200
+    assert client.delete(f"/bestellung/{nr}?typ=KHW").status_code == 404
+    assert client.delete(f"/bestellung/{nr}?typ=LM").status_code == 200
+
+
+def test_list_is_newest_first_with_total(client):
+    for typ in ("LM", "KHW"):
+        assert client.post("/bestellung/", json={"typ": typ, "jahr": 2026, "kw": 1}).status_code == 200
+
+    rows = client.get("/bestellung/?limit=100").json()
+    assert [r["bestell_nr"] for r in rows] == sorted(
+        (r["bestell_nr"] for r in rows), reverse=True
+    )
+    assert client.get("/bestellung/anzahl").json()["anzahl"] == 2
+    assert client.get("/bestellung/anzahl?typ=KHW").json()["anzahl"] == 1

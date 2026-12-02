@@ -8,6 +8,7 @@ from datetime import datetime, timezone
 from typing import Annotated, Literal, Optional
 
 from fastapi import APIRouter, HTTPException, Query
+from sqlalchemy import func
 from sqlmodel import delete, select
 
 from ..models import (
@@ -33,6 +34,30 @@ router = APIRouter(
     tags=["bestellung"],
     responses={404: {"description": "Not found"}},
 )
+
+
+def _find_bestellung(session: SessionDep, bestell_nr: int, typ: str | None):
+    """Order by number, disambiguated by typ when the same number exists twice.
+
+    `bestellung` is keyed by `(bestell_nr, typ)`, so legacy data can hold the same
+    number for two types; the SQLModel PK only covers `bestell_nr`.
+    """
+    if typ is None:
+        return session.get(Bestellung, bestell_nr)
+    return session.exec(
+        select(Bestellung).where(Bestellung.bestell_nr == bestell_nr, Bestellung.typ == typ)
+    ).first()
+
+
+def _with_filters(selection, typ, von, bis):
+    """Apply the list filters (typ and order date range) to a selection."""
+    if typ is not None:
+        selection = selection.where(Bestellung.typ == typ)
+    if von is not None:
+        selection = selection.where(Bestellung.bestell_datum >= von)
+    if bis is not None:
+        selection = selection.where(Bestellung.bestell_datum <= bis)
+    return selection
 
 
 def _validated_details(session: SessionDep, details: list[BestellungDetailsCreate]):
@@ -76,22 +101,66 @@ def read_bestellungen(
     offset: int = 0,
     limit: Annotated[int, Query(le=100)] = 100,
 ) -> list[BestellungPublic]:
-    """List orders, optionally filtered by typ and order date range."""
-    selection = select(Bestellung)
-    if typ is not None:
-        selection = selection.where(Bestellung.typ == typ)
-    if von is not None:
-        selection = selection.where(Bestellung.bestell_datum >= von)
-    if bis is not None:
-        selection = selection.where(Bestellung.bestell_datum <= bis)
-    rows = paginate(session, selection, offset, limit, Bestellung.bestell_nr)
-    return [BestellungPublic.model_validate(r) for r in rows]
+    """List orders, optionally filtered by typ and order date range.
+
+    Columns are selected instead of ORM rows: `(bestell_nr, typ)` is the DB key,
+    but the model's key covers only `bestell_nr`, so the identity map would merge
+    legacy rows that share a number for two types and drop one of them.
+    """
+    selection = _with_filters(
+        select(
+            Bestellung.bestell_nr,
+            Bestellung.typ,
+            Bestellung.bestell_datum,
+            Bestellung.jahr,
+            Bestellung.kw,
+        ),
+        typ,
+        von,
+        bis,
+    )
+    # Newest first, like the Java POS (`ORDER BY bestell_nr DESC`).
+    rows = paginate(session, selection, offset, limit, Bestellung.bestell_nr.desc())
+    return [
+        BestellungPublic(
+            bestell_nr=bestell_nr,
+            typ=typ,
+            # Column selects bypass the ORM `load` listener that marks datetimes UTC.
+            bestell_datum=(
+                bestell_datum
+                if bestell_datum.tzinfo
+                else bestell_datum.replace(tzinfo=timezone.utc)
+            ),
+            jahr=jahr,
+            kw=kw,
+        )
+        for bestell_nr, typ, bestell_datum, jahr, kw in rows
+    ]
+
+
+@router.get("/anzahl")
+def count_bestellungen(
+    session: SessionDep,
+    typ: Optional[Literal["LM", "KHW", "IVT"]] = None,
+    von: Optional[datetime] = None,
+    bis: Optional[datetime] = None,
+) -> dict:
+    """Number of orders matching the list filters, for the client's paging."""
+    selection = _with_filters(
+        select(func.count()).select_from(Bestellung), typ, von, bis
+    )
+    return {"anzahl": session.exec(selection).one()}
 
 
 @router.get("/{bestell_nr}")
-def read_single_bestellung(bestell_nr: int, session: SessionDep) -> dict:
-    """Read one order including its positions; 404 when it does not exist."""
-    b = session.get(Bestellung, bestell_nr)
+def read_single_bestellung(
+    bestell_nr: int, session: SessionDep, typ: Optional[str] = None
+) -> dict:
+    """Read one order including its positions; 404 when it does not exist.
+
+    Pass `typ` when the same order number exists for more than one type.
+    """
+    b = _find_bestellung(session, bestell_nr, typ)
     if not b:
         raise HTTPException(status_code=404, detail="Bestellung not found")
     rows = session.exec(
@@ -150,13 +219,14 @@ def create_bestellung(bestellung: BestellungCreate, session: SessionDep, credent
 
 
 @router.patch("/{bestell_nr}", response_model=BestellungPublic)
-def update_bestellung(bestell_nr: int, bestellung: BestellungUpdate, session: SessionDep, _user=Depends(require_user)):
+def update_bestellung(bestell_nr: int, bestellung: BestellungUpdate, session: SessionDep, typ: Optional[str] = None, _user=Depends(require_user)):
     """Patch an order and, when details are sent, replace its positions.
 
     Details are validated like on creation; replacing them deletes the rows of the
     old typ first. A typ change without details re-keys the existing child rows.
+    `typ` selects the row when the number exists for more than one type.
     """
-    old = session.get(Bestellung, bestell_nr)
+    old = _find_bestellung(session, bestell_nr, typ)
     if not old:
         raise HTTPException(status_code=404, detail="Bestellung not found")
     data = bestellung.model_dump(exclude_unset=True)
@@ -185,9 +255,12 @@ def update_bestellung(bestell_nr: int, bestellung: BestellungUpdate, session: Se
 
 
 @router.delete("/{bestell_nr}")
-def delete_bestellung(bestell_nr: int, session: SessionDep, _user=Depends(require_user)):
-    """Delete an order and its positions; 404 when it does not exist."""
-    b = session.get(Bestellung, bestell_nr)
+def delete_bestellung(bestell_nr: int, session: SessionDep, typ: Optional[str] = None, _user=Depends(require_user)):
+    """Delete an order and its positions; 404 when it does not exist.
+
+    `typ` selects the row when the number exists for more than one type.
+    """
+    b = _find_bestellung(session, bestell_nr, typ)
     if not b:
         raise HTTPException(status_code=404, detail="Bestellung not found")
     _delete_details(session, bestell_nr, b.typ)
