@@ -28,7 +28,7 @@ from ..schemas import (
     AbrechnungTagCreate,
     AbrechnungTagPublic,
 )
-from ..config import tse_id, training_mode
+from ..config import dsfinvk_z_kasse_id, tse_id, training_mode
 from ..repositories import latest_kassenstand
 from ..utils.pagination import paginate
 from .cash_register import aggregate_period, open_period_range
@@ -323,7 +323,7 @@ def create_daily_settlement(
         last_sig = p.last_tse_sig_counter  # explicit override (scripts/manual export)
 
     at = AbrechnungTag(
-        z_kasse_id=p.z_kasse_id or "1",
+        z_kasse_id=p.z_kasse_id or dsfinvk_z_kasse_id(),
         zeitpunkt=p.zeitpunkt or now,
         zeitpunkt_real=p.zeitpunkt_real or now,
         kassenstand_id=ks_id,

@@ -36,6 +36,14 @@ def test_flow(client):
     assert r.status_code == 200
 
 
+def test_settlement_uses_configured_kasse_id(client, monkeypatch):
+    monkeypatch.setenv("DSFINVK_Z_KASSE_ID", "TESTKASSE")
+    assert client.post("/verkauf/", json={}).status_code == 200
+    r = client.post("/abrechnung/tag/", json={})
+    assert r.status_code == 200
+    assert r.json()["z_kasse_id"] == "TESTKASSE"
+
+
 def test_preview_without_sales(client):
     r = client.get("/abrechnung/tag/vorschau")
     assert r.status_code == 200

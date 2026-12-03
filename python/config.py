@@ -116,6 +116,11 @@ def dsfinvk_export_dir() -> str | None:
     return env("DSFINVK_EXPORT_DIR")
 
 
+def dsfinvk_z_kasse_id() -> str:
+    """Cash register ID of the settlement and DSFinV-K export (`DSFINVK_Z_KASSE_ID`)."""
+    return env("DSFINVK_Z_KASSE_ID") or "YLUE036019"
+
+
 def receipt_pdf_retention_days() -> int:
     return max(0, int(env("RECEIPT_PDF_RETENTION_DAYS", "30")))
 

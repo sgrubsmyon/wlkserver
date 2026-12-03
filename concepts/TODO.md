@@ -147,6 +147,7 @@
 - [x] GET /abrechnung/tag
 - [x] GET /abrechnung/tag/{id}
 - [x] POST /abrechnung/tag (Tagesabschluss: period since the last settlement, VAT/`bar_brutto` aggregation, storno/retouren reporting, links the current Kassenstand entry)
+- [x] The daily settlement's `z_kasse_id` defaults to `DSFINVK_Z_KASSE_ID` (2026-12-04)
 - [x] GET /abrechnung/tag/offen
 - [x] GET /abrechnung/tag/vorschau (read-only preview of the open Tagesabschluss)
 - [x] GET /abrechnung/tag|monat|jahr return each settlement with its `_mwst` rows and accept `von`/`bis` date filters (used by the client's Abrechnungen page)
