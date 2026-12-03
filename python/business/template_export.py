@@ -219,7 +219,7 @@ def export_settlement(session, kind: str, settlement_id: int) -> bytes:
 
     if kind == "tag":
         user = session.get(User, row.user_id) if row.user_id is not None else None
-        sheet.set(0, 4, user.username if user is not None else None)  # E1
+        sheet.set(0, 2, user.username if user is not None else None)  # C1
         rates = [_decimal(vat.mwst_satz) for vat in vat_rows]
         stornos = dict(_storno_sums(session, row))
         retouren = dict(_retoure_sums(session, row))

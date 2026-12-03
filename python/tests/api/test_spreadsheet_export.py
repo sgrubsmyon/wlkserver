@@ -205,7 +205,7 @@ def test_tag_ods_export(client, session, templates):
 
     r = client.get(f"/export/abrechnung/tag/{settlement.id}/ods")
     assert r.status_code == 200
-    assert _cells(r.content, 0)[4][0] == "test"  # E1
+    assert _cells(r.content, 0)[2][0] == "test"  # C1
     assert _cells(r.content, 6)[1][0] == "17.11.2026"   # B7
     assert _cells(r.content, 7)[1][1] == str(settlement.id)  # B8
 
