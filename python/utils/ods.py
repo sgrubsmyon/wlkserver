@@ -38,15 +38,30 @@ def save(document) -> bytes:
     return buffer.getvalue()
 
 
+def _copy(element):
+    """Deep-copy a node without dragging the whole document along.
+
+    odfpy nodes reference their `parentNode` and `ownerDocument`; a plain
+    `copy.deepcopy` follows those links and copies the entire document for
+    every cell, which made exports take minutes.
+    """
+    memo = {}
+    for link in (element.parentNode, element.ownerDocument,
+                 element.previousSibling, element.nextSibling):
+        if link is not None:
+            memo[id(link)] = link
+    clone = copy.deepcopy(element, memo)
+    clone.parentNode = None  # addElement() would otherwise unlink it from the real tree
+    return clone
+
+
 class Sheet:
     """Coordinate-based cell writer for one sheet of a loaded template."""
 
     def __init__(self, document, table, model_row: int = 0):
         self.document = document
         self.table = table
-        self._model = copy.deepcopy(
-            table.getElementsByType(TableRow)[model_row]
-        )
+        self._model = _copy(table.getElementsByType(TableRow)[model_row])
         if self._model.getAttribute("numberrowsrepeated") is not None:
             self._model.setAttribute("numberrowsrepeated", 1)
 
@@ -66,7 +81,7 @@ class Sheet:
                 row.setAttribute("numberrowsrepeated", 1)
             return row
         while len(rows) <= index:
-            clone = copy.deepcopy(self._model)
+            clone = _copy(self._model)
             for cell in clone.getElementsByType(TableCell):
                 for child in list(cell.childNodes):
                     cell.removeChild(child)
@@ -87,18 +102,18 @@ def _expand_row(row: TableRow, upto: int) -> list:
     cells, index = [], 0
     for cell, repeat in specs:
         while repeat > 0 and index < upto:
-            single = copy.deepcopy(cell)
+            single = _copy(cell)
             single.setAttribute("numbercolumnsrepeated", 1)
             row.addElement(single)
             cells.append(single)
             repeat -= 1
             index += 1
         if repeat > 0:
-            rest = copy.deepcopy(cell)
+            rest = _copy(cell)
             rest.setAttribute("numbercolumnsrepeated", repeat)
             row.addElement(rest)
     while len(cells) < upto:  # row had fewer cells than requested
-        filler = copy.deepcopy(cells[-1]) if cells else TableCell()
+        filler = _copy(cells[-1]) if cells else TableCell()
         row.addElement(filler)
         cells.append(filler)
     return cells

@@ -534,7 +534,7 @@ Details and sources: `docs/VAT_ROUNDING.md`.
 - `GET /export/bestellung/{bestell_nr}/ods?typ=LM|KHW` fills `Bestellvorlage_<typ>.ods` (date, KW, positions)
 - `GET /export/inventur/{bestell_nr}/ods` fills `Inventur.ods` (headline, EK/VAT valuation)
 - `GET /export/abrechnung/{tag|monat|jahr}/{id}/ods` fills `Tages-/Monats-/Jahresabrechnung.ods` (totals, VAT per rate; daily adds stornos/retouren, Entnahmen and the Zählprotokoll block)
-- Client: the "Bestellungen ansehen" tab offers a per-order ODS download (`file-text` button); it calls the order endpoint for `LM`/`KHW` and the inventory endpoint for `IVT` (2026-12-03)
+- Client: the "Bestellungen ansehen" tab offers a per-order ODS download (`file-text` button); it calls the order endpoint for `LM`/`KHW` and the inventory endpoint for `IVT` (2026-12-03). A busy box with an indeterminate progress bar shows while the file is generated. `utils/ods.py` clones template nodes with a `deepcopy` memo for odfpy's parent/sibling/document links (a plain deepcopy copied the whole document per cell: ~1 min for 14 articles, now ~0.5 s)
 - Templates come from `VORLAGEN_DIR` (default `../git/vorlagen`); `business/template_export.py` writes cells with `odfpy`, keeping the LibreOffice styles
 - **Postponed:** ODT text exports (price tags, receipt) - their templates still contain jOpenDocument fields and must be reworked to placeholder markers; `utils/odt.render_odt_template` is ready for that
 
