@@ -19,9 +19,9 @@ Two independent things are involved:
 
 ```
 GET  /abrechnung/tag/vorschau            # what happened since the last settlement?
-POST /kassenstand/zuruecksetzen/vorschau # counted coins/notes -> what to remove/exchange
-POST /kassenstand/                       # book the counted balance (manual entry)
 POST /abrechnung/tag/                    # close the day (optional Zählprotokoll)
+POST /kassenstand/zuruecksetzen/vorschau # counted coins/notes -> what to remove/exchange
+POST /kassenstand/                       # book the target balance (manual entry)
 GET  /abrechnung/tag/{id}                # the stored settlement incl. VAT per rate
 ```
 
@@ -227,9 +227,10 @@ Response:
 - Without `beleg_nr_von/bis` the open period is settled; with both, a backdated
   explicit range (the month/year settlements covering it are deleted and become
   due again).
-- `kassenstand_id` defaults to the **latest** Kassenstand entry — which is why the
-  counted balance must be booked with `POST /kassenstand/` *before* closing. A
-  closing balance is never invented by the settlement.
+- `kassenstand_id` defaults to the **latest** Kassenstand entry at closing time. The
+  Java POS (and the client) resets the drawer to its target stock *after* the
+  settlement, so the count protocol compares against the pre-reset balance. Pass an
+  explicit `kassenstand_id` to link a different entry.
 - `zeitpunkt` is the accounting time, `zeitpunkt_real` the wall clock; both
   default to now, `zeitpunkt` is what decides month/year membership.
 - `last_tse_sig_counter` normally comes from the TSE export performed during the
