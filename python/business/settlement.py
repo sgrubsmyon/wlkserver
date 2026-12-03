@@ -18,6 +18,7 @@ from ..models import (
     Kassenstand,
     Mwst,
     TSETransaction,
+    User,
     Zaehlprotokoll,
     ZaehlprotokollDetails,
 )
@@ -102,6 +103,8 @@ def settlement_uebersicht(
             for v in vat_rows
         ]
         if kind == "tag":
+            user = session.get(User, row.user_id) if row.user_id is not None else None
+            obj["username"] = user.username if user is not None else None
             obj["zaehlprotokolle"] = _count_protocols(session, row)
         result.append(obj)
     return result
