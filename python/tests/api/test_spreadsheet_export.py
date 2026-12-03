@@ -6,7 +6,7 @@ from decimal import Decimal
 import pytest
 from fastapi.testclient import TestClient
 from odf.opendocument import OpenDocumentSpreadsheet, load
-from odf.table import Table, TableCell, TableRow
+from odf.table import CoveredTableCell, Table, TableCell, TableRow
 from odf.text import P
 from sqlmodel import delete, select
 
@@ -27,6 +27,7 @@ from python.models import (
     ZaehlprotokollDetails,
 )
 from python.session import get_session
+from python.utils import ods
 
 TEMPLATES = ("Bestellvorlage_LM.ods", "Bestellvorlage_KHW.ods", "Inventur.ods",
              "Tagesabrechnung.ods", "Monatsabrechnung.ods", "Jahresabrechnung.ods")
@@ -60,6 +61,33 @@ def client(session):
         c.headers["Authorization"] = "Bearer " + r.json()["access_token"]
         yield c
     app.dependency_overrides.clear()
+
+
+def test_merged_cells_keep_their_position(tmp_path):
+    """Covered cells of a merged cell must not move to the front and shift the row."""
+    document = OpenDocumentSpreadsheet()
+    table = Table(name="Sheet1")
+    row = TableRow()
+    for text in ("A", ""):
+        cell = TableCell(valuetype="string")
+        if text:
+            cell.addElement(P(text=text))
+        row.addElement(cell)
+    merged = TableCell(valuetype="string", numbercolumnsspanned=3)
+    merged.addElement(P(text="C"))
+    row.addElement(merged)
+    row.addElement(CoveredTableCell(numbercolumnsrepeated=2))
+    row.addElement(TableCell(numbercolumnsrepeated=10))
+    table.addElement(row)
+    document.spreadsheet.addElement(table)
+    path = tmp_path / "merged.ods"
+    document.save(str(path))
+
+    _, sheet = ods.load_sheet(path.read_bytes())
+    sheet.set(0, 2, "neu")
+    output = ods.save(sheet.document)
+
+    assert [text for text, _ in _cells(output, 0)[:3]] == ["A", "", "neu"]
 
 
 def _cells(ods_bytes, row_index):

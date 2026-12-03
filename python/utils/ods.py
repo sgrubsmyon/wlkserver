@@ -94,9 +94,17 @@ class Sheet:
 
 
 def _expand_row(row: TableRow, upto: int) -> list:
-    """Materialize repeated cells up to `upto`, keeping the rest repeated."""
-    specs = [(cell, int(cell.getAttribute("numbercolumnsrepeated") or 1))
-             for cell in row.getElementsByType(TableCell)]
+    """Materialize repeated cells up to `upto`, keeping the rest repeated.
+
+    Covered cells of merged cells must keep their position: removing only the
+    real cells would leave them at the front of the row and shift the visible
+    content right by the span width.
+    """
+    specs = [
+        (cell, int(cell.getAttribute("numbercolumnsrepeated") or 1))
+        for cell in row.childNodes
+        if cell.tagName in ("table:table-cell", "table:covered-table-cell")
+    ]
     for cell, _ in specs:
         row.removeChild(cell)
     cells, index = [], 0
