@@ -114,6 +114,14 @@ def read_bestellungen(
             Bestellung.bestell_datum,
             Bestellung.jahr,
             Bestellung.kw,
+            select(func.count())
+            .select_from(BestellungDetails)
+            .where(
+                BestellungDetails.bestell_nr == Bestellung.bestell_nr,
+                BestellungDetails.typ == Bestellung.typ,
+            )
+            .scalar_subquery()
+            .label("positionen"),
         ),
         typ,
         von,
@@ -133,8 +141,9 @@ def read_bestellungen(
             ),
             jahr=jahr,
             kw=kw,
+            positionen=positionen,
         )
-        for bestell_nr, typ, bestell_datum, jahr, kw in rows
+        for bestell_nr, typ, bestell_datum, jahr, kw, positionen in rows
     ]
 
 

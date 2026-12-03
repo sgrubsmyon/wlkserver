@@ -447,6 +447,7 @@ class BestellungPublic(SQLModel):
     bestell_datum: datetime
     jahr: int
     kw: int
+    positionen: int = 0
 
 
 class BestellungCreate(SQLModel):

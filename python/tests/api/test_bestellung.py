@@ -50,6 +50,7 @@ def test_positions_roundtrip(client, session):
     })
     assert r.status_code == 200
     bid = r.json()["bestell_nr"]
+    assert client.get("/bestellung/").json()[0]["positionen"] == 1
     r = client.get(f"/bestellung/{bid}")
     assert [(d["position"], d["stueckzahl"]) for d in r.json()["details"]] == [(1, 3)]
 
