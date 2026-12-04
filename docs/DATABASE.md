@@ -61,7 +61,7 @@ hand.
 - [`abrechnung_monat_mwst`](#abrechnung_monat_mwst) - VAT totals per monthly settlement and rate.
 - [`abrechnung_jahr`](#abrechnung_jahr) - Yearly settlement covering a range of daily settlements.
 - [`abrechnung_jahr_mwst`](#abrechnung_jahr_mwst) - VAT totals per yearly settlement and rate.
-- [`bestellung`](#bestellung) - Orders (LM/KHW) and inventory counts (IVT).
+- [`bestellung`](#bestellung) - Orders (LM/KHW/FHZ) and inventory counts (IVT).
 - [`bestellung_details`](#bestellung_details) - Order positions.
 - [`tse_transaction`](#tse_transaction) - Local log of TSE transactions (signature, counter, process data).
 
@@ -566,7 +566,7 @@ VAT totals per yearly settlement and rate.
 
 ## bestellung
 
-Orders (LM/KHW) and inventory counts (IVT).
+Orders (LM/KHW/FHZ) and inventory counts (IVT).
 
 | Column | Type | Notes |
 |---|---|---|

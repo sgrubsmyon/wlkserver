@@ -481,7 +481,7 @@ class Anmeldung(SQLModel, table=True):
 
 # Bestell-Typen like the Java POS: LM = Lebensmittel (order), KHW =
 # Kunsthandwerk (order), IVT = Inventur (the order tables hold a stock count).
-BESTELLUNG_TYPEN = ("LM", "KHW", "IVT")
+BESTELLUNG_TYPEN = ("LM", "KHW", "IVT", "FHZ")
 
 
 # Ensure datetime values read from the database are always UTC-aware.

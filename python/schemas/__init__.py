@@ -451,7 +451,7 @@ class BestellungPublic(SQLModel):
 
 
 class BestellungCreate(SQLModel):
-    typ: Literal["LM", "KHW", "IVT"] | None = None
+    typ: Literal["LM", "KHW", "IVT", "FHZ"] | None = None
     bestell_datum: datetime | None = None
     jahr: int | None = None
     kw: int | None = None
@@ -459,7 +459,7 @@ class BestellungCreate(SQLModel):
 
 
 class BestellungUpdate(SQLModel):
-    typ: Literal["LM", "KHW", "IVT"] | None = None
+    typ: Literal["LM", "KHW", "IVT", "FHZ"] | None = None
     bestell_datum: datetime | None = None
     jahr: int | None = None
     kw: int | None = None

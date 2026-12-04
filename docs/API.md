@@ -69,7 +69,7 @@ to every caller.
 - **Filters:** `search_string` on the master-data lists; `aktiv_only`,
   `barcode`, `artikel_nr`, `lieferant_id`, `produktgruppen_id` on `/artikel`;
   `von`/`bis` ISO-8601 datetimes on `/verkauf` and `/bestellung`; `typ`
-  (`LM`/`KHW`/`IVT`) on `/bestellung`; `belege` on `/kassenstand`;
+  (`LM`/`KHW`/`IVT`/`FHZ`) on `/bestellung`; `belege` on `/kassenstand`;
   `desc=true` on the settlement lists.
 - **Money** is a JSON number in euros (stored as `DECIMAL(13,2)`); VAT rates are
   fractions (`0.19`). Clients display, they do not recalculate.

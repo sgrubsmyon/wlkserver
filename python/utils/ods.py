@@ -61,7 +61,11 @@ class Sheet:
     def __init__(self, document, table, model_row: int = 0):
         self.document = document
         self.table = table
-        self._model = _copy(table.getElementsByType(TableRow)[model_row])
+        self.model_row(model_row)
+
+    def model_row(self, index: int) -> None:
+        """Use the row at `index` as the template for rows the table has to grow."""
+        self._model = _copy(self.table.getElementsByType(TableRow)[index])
         if self._model.getAttribute("numberrowsrepeated") is not None:
             self._model.setAttribute("numberrowsrepeated", 1)
 
@@ -83,8 +87,9 @@ class Sheet:
         while len(rows) <= index:
             clone = _copy(self._model)
             for cell in clone.getElementsByType(TableCell):
-                for child in list(cell.childNodes):
-                    cell.removeChild(child)
+                for child in cell.childNodes:
+                    child.parentNode = None
+                cell.childNodes.clear()
                 for attribute in ("valuetype", "value", "datevalue", "timevalue", "booleanvalue"):
                     if cell.getAttribute(attribute) is not None:
                         cell.removeAttribute(attribute)

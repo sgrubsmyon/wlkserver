@@ -95,7 +95,7 @@ def _delete_details(session: SessionDep, bestell_nr: int, typ: str):
 @router.get("/")
 def read_bestellungen(
     session: SessionDep,
-    typ: Optional[Literal["LM", "KHW", "IVT"]] = None,
+    typ: Optional[Literal["LM", "KHW", "IVT", "FHZ"]] = None,
     von: Optional[datetime] = None,
     bis: Optional[datetime] = None,
     offset: int = 0,
@@ -150,7 +150,7 @@ def read_bestellungen(
 @router.get("/anzahl")
 def count_bestellungen(
     session: SessionDep,
-    typ: Optional[Literal["LM", "KHW", "IVT"]] = None,
+    typ: Optional[Literal["LM", "KHW", "IVT", "FHZ"]] = None,
     von: Optional[datetime] = None,
     bis: Optional[datetime] = None,
 ) -> dict:

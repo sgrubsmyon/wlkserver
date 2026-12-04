@@ -996,7 +996,7 @@ List orders, optionally filtered by typ and order date range.
 
 | Name | In | Type | Required | Constraints |
 |---|---|---|---|---|
-| typ | query | one of `LM`, `KHW`, `IVT` | no |  |
+| typ | query | one of `LM`, `KHW`, `IVT`, `FHZ` | no |  |
 | von | query | string | no |  |
 | bis | query | string | no |  |
 | offset | query | integer | no | default 0 |
@@ -1024,7 +1024,7 @@ existing articles (400 otherwise).
 
 | Field | Type | Required | Constraints |
 |---|---|---|---|
-| typ | one of `LM`, `KHW`, `IVT` | no |  |
+| typ | one of `LM`, `KHW`, `IVT`, `FHZ` | no |  |
 | bestell_datum | string | no |  |
 | jahr | integer | no |  |
 | kw | integer | no |  |
@@ -1097,7 +1097,7 @@ old typ first. A typ change without details re-keys the existing child rows.
 
 | Field | Type | Required | Constraints |
 |---|---|---|---|
-| typ | one of `LM`, `KHW`, `IVT` | no |  |
+| typ | one of `LM`, `KHW`, `IVT`, `FHZ` | no |  |
 | bestell_datum | string | no |  |
 | jahr | integer | no |  |
 | kw | integer | no |  |
@@ -1318,7 +1318,7 @@ Fill the ODS order template (`Bestellvorlage_<typ>.ods`) for one order.
 | Name | In | Type | Required | Constraints |
 |---|---|---|---|---|
 | bestell_nr | path | integer | yes |  |
-| typ | query | string | no | pattern ^(LM\|KHW)$, default LM |
+| typ | query | string | no | pattern ^(LM\|KHW\|FHZ)$, default LM |
 
 **Responses**
 

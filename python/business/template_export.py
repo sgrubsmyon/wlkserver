@@ -19,6 +19,9 @@ from pathlib import Path
 
 from sqlmodel import select
 
+from odf.table import TableRow
+from odf.text import P
+
 from .. import config
 from ..models import (
     AbrechnungJahr,
@@ -71,6 +74,98 @@ def _vat_label(rate) -> str:
 
 def _money_label(value) -> str:
     return format(_decimal(value).quantize(CENT, rounding=ROUND_HALF_UP), "f").replace(".", ",")
+
+
+def _row_text(row, column: int) -> str:
+    """Text of one ODS cell, expanding repeated and covered cells by column."""
+    index = 0
+    for cell in row.childNodes:
+        if cell.tagName not in ("table:table-cell", "table:covered-table-cell"):
+            continue
+        repeat = int(cell.getAttribute("numbercolumnsrepeated") or 1)
+        if index <= column < index + repeat:
+            return "".join(
+                node.data
+                for paragraph in cell.getElementsByType(P)
+                for node in paragraph.childNodes
+                if hasattr(node, "data")
+            ).strip()
+        index += repeat
+    return ""
+
+
+def _fhz_layout(rows):
+    """Header row and the columns of the FHZ order template, found by label."""
+    for index, row in enumerate(rows[:60]):
+        labels = [_row_text(row, column) for column in range(30)]
+        folded = [label.casefold() for label in labels]
+        if not any("bestell" in label and "menge" in label for label in folded):
+            continue
+        supplier = next((i for i, label in enumerate(folded) if "lieferant" in label), None)
+        article = next(
+            (i for i, label in enumerate(folded) if "artikel" in label and "nummer" in label), None
+        )
+        quantity = next(
+            (i for i, label in enumerate(folded) if "bestell" in label and "menge" in label), None
+        )
+        name = next((i for i, label in enumerate(folded) if "bezeichnung" in label), None)
+        if None not in (supplier, article, quantity, name):
+            return index, labels, supplier, article, quantity, name
+    raise RuntimeError("FHZ template has no 'Bestellmenge' header row")
+
+
+def export_bestellung_fhz(session, bestell_nr: int) -> tuple[bytes, list[dict]]:
+    """Fill `Bestellvorlage_FHZ.ods` and report articles missing from it.
+
+    The template already contains every article. Only the `Bestellmenge` cell of
+    the row matching supplier and article number is written.
+    """
+    _, rows = _order_details(session, bestell_nr, "FHZ")
+    document, sheet = _writer("Bestellvorlage_FHZ.ods", model_row=0)
+    table_rows = sheet.table.getElementsByType(TableRow)
+    header_row, labels, supplier_col, article_col, quantity_col, name_col = _fhz_layout(table_rows)
+
+    positions = {}
+    for index, row in enumerate(table_rows[header_row + 1:], start=header_row + 1):
+        supplier = _row_text(row, supplier_col).casefold()
+        artikel_nr = _row_text(row, article_col).casefold()
+        if supplier and artikel_nr:
+            positions.setdefault((supplier, artikel_nr), index)
+    sheet.model_row(next(iter(positions.values()), header_row + 1))
+
+    missing, missing_details = [], []
+    for detail, artikel, _, lieferant in rows:
+        supplier = lieferant.lieferant_kurzname if lieferant else None
+        key = ((supplier or "").casefold(), (artikel.artikel_nr or "").casefold())
+        position = positions.get(key)
+        if position is None:
+            missing.append({"artikel_nr": artikel.artikel_nr, "artikel_name": artikel.artikel_name})
+            missing_details.append((artikel, lieferant))
+        else:
+            sheet.set(position, quantity_col, detail.stueckzahl)
+
+    if missing:
+        # Drop the template's trailing repeated empty rows so the table follows
+        # the existing content instead of ending up below a million blank rows.
+        last_content = max(
+            (index for index, row in enumerate(table_rows)
+             if any(_row_text(row, column) for column in range(30))),
+            default=header_row,
+        )
+        for row in table_rows[last_content + 1:]:
+            sheet.table.removeChild(row)
+        start = last_content + 1
+        sheet.set(start, 0, None)  # empty separator row
+        sheet.set(start + 1, 0, "Nicht gefundene Artikel:")
+        for column, label in enumerate(labels):
+            if label:
+                sheet.set(start + 2, column, label)
+        for offset, (artikel, lieferant) in enumerate(missing_details):
+            sheet.set(start + 3 + offset, supplier_col, lieferant.lieferant_kurzname if lieferant else None)
+            sheet.set(start + 3 + offset, article_col, artikel.artikel_nr)
+            sheet.set(start + 3 + offset, name_col, artikel.artikel_name)
+
+    return ods.save(document), missing
 
 
 def _order_details(session, bestell_nr: int, typ: str):

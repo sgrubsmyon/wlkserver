@@ -5,6 +5,8 @@ Imports decode the uploaded file as UTF-8 and delegate the row handling to
 export bundles one Tagesabschluss as a ZIP archive.
 """
 from typing import Annotated, Literal, Optional
+from urllib.parse import quote
+import json
 
 from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile, File
 from fastapi.responses import Response
@@ -92,11 +94,21 @@ ODS_MEDIA_TYPE = "application/vnd.oasis.opendocument.spreadsheet"
 def export_bestellung_ods(
     bestell_nr: int,
     session: SessionDep,
-    typ: Annotated[str, Query(pattern="^(LM|KHW)$")] = "LM",
+    typ: Annotated[str, Query(pattern="^(LM|KHW|FHZ)$")] = "LM",
 ):
     """Fill the ODS order template (`Bestellvorlage_<typ>.ods`) for one order."""
-    from ..business.template_export import export_bestellung
+    from ..business.template_export import export_bestellung, export_bestellung_fhz
 
+    if typ == "FHZ":
+        data, missing = export_bestellung_fhz(session, bestell_nr)
+        return Response(
+            content=data,
+            media_type=ODS_MEDIA_TYPE,
+            headers={
+                "Content-Disposition": f"attachment; filename=Bestellvorlage_{typ}_{bestell_nr}.ods",
+                "X-Missing-Articles": quote(json.dumps(missing, ensure_ascii=False)),
+            },
+        )
     data = export_bestellung(session, bestell_nr, typ)
     return Response(
         content=data,
