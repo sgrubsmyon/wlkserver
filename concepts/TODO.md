@@ -401,7 +401,7 @@ Audit of `python/` against the Java POS (`../git/src/org/weltladen_bonn/pos/`). 
 - [x] Search and Filter Enhancements - complete for all list endpoints
 - Catalog: `artikel` (aktiv_only, search_string over name/shortname/number/origin/barcode, barcode, artikel_nr, artikel_name, lieferant_id, produktgruppen_id), `lieferant` and `produktgruppe` (aktiv_only, search_string, name/parent filters), `mwst` (search_string) - already present, now documented as the pattern
 - `rabattaktion`: search_string (Aktionsname), `artikel_id`/`produktgruppen_id`, `current_only` (running now), typed `von`/`bis`, `exclude_deleted`. Fixed a bug where open-ended actions (`bis IS NULL`) vanished from the default list (Java keeps them: `bis != von OR bis IS NULL`)
-- `bestellung`: `typ` filter (validated against LM/KHW/IVT/FHZ) on top of the existing `von`/`bis`
+- `bestellung`: `typ` filter (validated against LM/KHW/IVT/FHZ) on top of the existing `von`/`bis`, plus `search_string` matching the articles of the order's positions (name or number, all space separated terms must occur in the same article)
 - `kassenstand`: `von`/`bis` on `buchungsdatum` (plus the existing `belege` filter)
 - `anzahlung`: `anzahlung_in_beleg_nr` / `aufloesung_in_beleg_nr`
 - `zaehlprotokoll`: `abrechnung_tag_id` on the list endpoint

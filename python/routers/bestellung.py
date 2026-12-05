@@ -49,14 +49,27 @@ def _find_bestellung(session: SessionDep, bestell_nr: int, typ: str | None):
     ).first()
 
 
-def _with_filters(selection, typ, von, bis):
-    """Apply the list filters (typ and order date range) to a selection."""
+def _with_filters(selection, typ, von, bis, search_string=""):
+    """Apply the list filters (typ, date range, article search) to a selection."""
     if typ is not None:
         selection = selection.where(Bestellung.typ == typ)
     if von is not None:
         selection = selection.where(Bestellung.bestell_datum >= von)
     if bis is not None:
         selection = selection.where(Bestellung.bestell_datum <= bis)
+    # Each space separated term must occur in the name or number of one of the
+    # order's articles, like the article search.
+    for term in search_string.split():
+        selection = selection.where(
+            select(BestellungDetails.position)
+            .join(Artikel, Artikel.artikel_id == BestellungDetails.artikel_id)
+            .where(
+                BestellungDetails.bestell_nr == Bestellung.bestell_nr,
+                BestellungDetails.typ == Bestellung.typ,
+                Artikel.artikel_name.contains(term) | Artikel.artikel_nr.contains(term),
+            )
+            .exists()
+        )
     return selection
 
 
@@ -98,10 +111,14 @@ def read_bestellungen(
     typ: Optional[Literal["LM", "KHW", "IVT", "FHZ"]] = None,
     von: Optional[datetime] = None,
     bis: Optional[datetime] = None,
+    search_string: str = "",
     offset: int = 0,
     limit: Annotated[int, Query(le=100)] = 100,
 ) -> list[BestellungPublic]:
-    """List orders, optionally filtered by typ and order date range.
+    """List orders, optionally filtered by typ, order date range and articles.
+
+    `search_string` keeps the orders that contain an article whose name or
+    number matches all space separated terms.
 
     Columns are selected instead of ORM rows: `(bestell_nr, typ)` is the DB key,
     but the model's key covers only `bestell_nr`, so the identity map would merge
@@ -126,6 +143,7 @@ def read_bestellungen(
         typ,
         von,
         bis,
+        search_string,
     )
     # Newest first, like the Java POS (`ORDER BY bestell_nr DESC`).
     rows = paginate(session, selection, offset, limit, Bestellung.bestell_nr.desc())
@@ -153,10 +171,11 @@ def count_bestellungen(
     typ: Optional[Literal["LM", "KHW", "IVT", "FHZ"]] = None,
     von: Optional[datetime] = None,
     bis: Optional[datetime] = None,
+    search_string: str = "",
 ) -> dict:
     """Number of orders matching the list filters, for the client's paging."""
     selection = _with_filters(
-        select(func.count()).select_from(Bestellung), typ, von, bis
+        select(func.count()).select_from(Bestellung), typ, von, bis, search_string
     )
     return {"anzahl": session.exec(selection).one()}
 
