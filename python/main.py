@@ -23,7 +23,7 @@ from .routers import (
   zaehlprotokoll, bestellung,
   tse,
   auth, users, import_export, training, warenkorb,
-  quittung, aktuelle_quittung, print_requests,
+  quittung, aktuelle_quittung, print_requests, shop,
 )
 
 
@@ -75,7 +75,7 @@ protected_routers = [
     abrechnung_tag.router, abrechnung_monat.router, abrechnung_jahr.router,
     zaehlprotokoll.router, bestellung.router,
     tse.router, users.router, import_export.router, training.router,
-    warenkorb.router, print_requests.router,
+    warenkorb.router, print_requests.router, shop.router,
 ]
 for router in protected_routers:
     app.include_router(router, dependencies=[Depends(require_user)])

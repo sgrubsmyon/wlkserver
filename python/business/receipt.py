@@ -163,7 +163,7 @@ def _tse_datetime(value: str | None) -> str:
     return parsed.strftime("%Y-%m-%dT%H:%M:%S.") + f"{parsed.microsecond // 1000:03d}"
 
 
-def _shop_lines() -> tuple[str, str, str, str]:
+def shop_lines() -> tuple[str, str, str, str]:
     """Java `BaseClass` NAME_FOR_RECEIPT/STRASSE/PLZ/ORT/PHONE/URL."""
     street = config.env("DSFINVK_STRASSE", "") or ""
     plz = config.env("DSFINVK_PLZ", "") or ""
@@ -405,7 +405,7 @@ def tse_qr_content(tx: TSETransaction | None, status: AbrechnungTagTse | None) -
 
 def build_receipt(session: Session, verkauf: Verkauf) -> ReceiptDocument:
     """Build the common receipt document from the stored sale."""
-    name, address, phone, url = _shop_lines()
+    name, address, phone, url = shop_lines()
     vat_rows = sorted(verkauf.verkauf_mwst or [], key=lambda m: m.mwst_satz)
     vat_index = {round(float(row.mwst_satz), 5): i for i, row in enumerate(vat_rows, start=1)}
     tx = session.exec(
