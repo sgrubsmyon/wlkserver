@@ -22,7 +22,12 @@ sudo mariadb-secure-installation
 ```
 
 `build-essential`, `pkg-config` and `libmariadb-dev` are required because the
-Python MariaDB connector is built from source.
+Python MariaDB connector is built from source. The web client runs on
+[Bun](https://bun.com/docs/installation):
+
+```
+curl -fsSL https://bun.com/install | bash
+```
 
 Create the database users, then the database itself (from the repository
 root; this **drops** an existing `kasse` and `kasse_training`):
@@ -151,10 +156,12 @@ curl -X POST "http://127.0.0.1:8000/users/1/reset-password?new_password=your-new
 
 ## 6. Same-origin deployment behind nginx
 
-From the repository root. nginx serves the built SvelteKit client at `/`,
-proxies the API under `/api/` and terminates TLS.
-`deployment/nginx-wlkserver.conf` and `deployment/make_tls_cert.sh` implement
-this; the backend already runs with `--root-path /api` (step 5).
+From the repository root. The SvelteKit client runs as a standalone **Bun**
+server (`@sveltejs/adapter-bun`) on `127.0.0.1:3000`; nginx terminates TLS and
+forwards everything to it, so the browser only ever talks to one origin.
+`deployment/nginx-wlkserver.conf`, `deployment/wlkclient.service` and
+`deployment/make_tls_cert.sh` implement this; the backend already runs with
+`--root-path /api` (step 5).
 
 1. Internal CA and certificate (replace hostname/IP with the server's):
 
@@ -167,19 +174,28 @@ this; the backend already runs with `--root-path /api` (step 5).
    tablet and script host. Renewal: rerun the script, then
    `sudo systemctl reload nginx`.
 
-2. Client build. Build the SvelteKit app with `adapter-static` and copy the
-   output (for the static adapter):
+2. Client build. The app has server-side loads (login guard, TSE status) and
+   the `/api` proxy route that turns the httpOnly login cookie into the bearer
+   token, so it must run as a server - a static build is not enough:
 
    ```
-   cd ../wlkclient && npm ci && npm run build
-   sudo mkdir -p /var/www/wlkserver
-   sudo rsync -a --delete build/ /var/www/wlkserver/
+   cd ../wlkclient/svelte-kit
+   bun install
+   bun run build          # bun --bun vite build, output in ./build
    ```
 
-   For `adapter-node` or an SPA build, adjust the `location /` block as
-   commented in the config (proxy to the node port or fall back to `200.html`).
+3. Client service:
 
-3. Site config:
+   ```
+   sudo cp deployment/wlkclient.service /etc/systemd/system/
+   sudo systemctl daemon-reload
+   sudo systemctl enable --now wlkclient
+   ```
+
+   The unit sets `HOST=127.0.0.1`, `PORT=3000`, `ORIGIN=https://wlk.example.lan`
+   and `API_URL=http://127.0.0.1:8000`; adjust the paths and the service user.
+
+4. Site config:
 
    ```
    sudo cp deployment/nginx-wlkserver.conf /etc/nginx/sites-available/wlkserver
@@ -189,7 +205,7 @@ this; the backend already runs with `--root-path /api` (step 5).
    sudo nginx -t && sudo systemctl reload nginx
    ```
 
-4. Firewall: only HTTPS (and the LAN-only SSH) should be reachable.
+5. Firewall: only HTTPS (and the LAN-only SSH) should be reachable.
 
    ```
    sudo ufw allow 443/tcp
@@ -198,7 +214,10 @@ this; the backend already runs with `--root-path /api` (step 5).
 
 Result: `https://wlk.example.lan/` is the client, `https://wlk.example.lan/api/`
 the API. Because both share an origin, CORS is not involved in production; the
-`CORS_ORIGINS` allowlist remains only for the Vite dev server on port 5173.
+`CORS_ORIGINS` allowlist remains only for the Vite dev server on port 5173. The
+`/api/` requests go through the Bun server (not straight to uvicorn), which adds
+the bearer token from the login cookie - routing them directly to port 8000
+would answer 401.
 
 The same config exposes `https://wlk.example.lan/aktuelle-quittung` for the
 phone at the counter. It has no login but is restricted to the private address

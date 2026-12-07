@@ -632,9 +632,9 @@ Security pitfalls of using unencrypted HTTP within a local network:
 
 The API and the SvelteKit client are served from **one origin** behind nginx:
 
-- nginx serves the built frontend (adapter-node or static build) at `/`.
-- nginx proxies the API under a path prefix: `location /api/ { proxy_pass http://127.0.0.1:8000/; }`.
-- FastAPI/Uvicorn listens on `127.0.0.1:8000` only, so the API is reachable exclusively through nginx.
+- The client is a standalone **Bun** server (`@sveltejs/adapter-bun`, `bun run build` → `bun ./build`) on `127.0.0.1:3000`; it serves pages, assets and the `/api` proxy route that turns the httpOnly login cookie into the bearer token.
+- nginx terminates TLS and proxies everything to it; `/api` must not be routed straight to uvicorn (it would answer 401), only `/aktuelle-quittung` goes to the API directly (LAN-restricted, no login).
+- FastAPI/Uvicorn listens on `127.0.0.1:8000` only, so the API is reachable exclusively through nginx/the client.
 - Run Uvicorn with `--root-path /api` so the generated OpenAPI schema and `/docs` produce correct URLs behind the prefix.
 - nginx terminates TLS with the internal CA certificate (Option 1 above) and redirects/blocks plain HTTP.
 - Because frontend and API share an origin, **CORS is not exercised in production**. The `CORS_ORIGINS` allowlist stays for the Vite dev server (`:5173`) and for any deployment where the client is served from a different host; it remains irrelevant for scripts.

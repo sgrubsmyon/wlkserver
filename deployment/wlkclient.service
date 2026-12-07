@@ -1,0 +1,24 @@
+[Unit]
+Description=Weltladenkasse web client (SvelteKit on Bun)
+Wants=network-online.target
+After=network-online.target wlkserver.service
+
+[Service]
+Type=simple
+# Adjust the path to the checkout and the service user.
+WorkingDirectory=/opt/wlkclient/svelte-kit
+User=wlkclient
+Group=wlkclient
+# The Bun output of `bun run build` (adapter-bun), listening on localhost only;
+# nginx terminates TLS and proxies everything here. ORIGIN is the public URL of
+# the site, API_URL the address of the API.
+Environment=HOST=127.0.0.1
+Environment=PORT=3000
+Environment=ORIGIN=https://wlk.example.lan
+Environment=API_URL=http://127.0.0.1:8000
+ExecStart=/usr/local/bin/bun ./build
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
