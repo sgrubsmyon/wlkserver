@@ -60,7 +60,13 @@
 -- run AFTER the Python migration script has written correct UTC values.
 -- If run BEFORE the Python script, MariaDB will convert using the
 -- current session timezone, causing 1-hour errors for ~50% of rows.
+--
+-- ALTER TABLE MODIFY converts DATETIME -> TIMESTAMP with the session time
+-- zone, so the session must be UTC: otherwise the already-UTC wall clocks
+-- written by the Python script are shifted a second time.
 -- =====================================================================
+
+SET time_zone = '+00:00';
 
 ALTER TABLE artikel MODIFY von TIMESTAMP DEFAULT NULL;
 ALTER TABLE artikel MODIFY bis TIMESTAMP DEFAULT NULL;

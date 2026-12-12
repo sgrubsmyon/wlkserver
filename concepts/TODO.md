@@ -587,7 +587,7 @@ The remaining imported items are quality/production tasks, tracked below.
 7. **Training mode**: the sandbox database covers every operation; run the second instance via `deployment/wlkserver-training.service` (sets `TRAINING_MODE=1`, port 8001, uses `TRAINING_DB_URL` from `.env`)
 8. **Import/Export**: CSV exports for Bestellung and Inventur exist; ODS exports for orders, inventory and settlements are implemented (`GET /export/.../ods`, templates in `VORLAGEN_DIR`). ODT text exports wait for the placeholder rework
 9. **Documentation**: done (2026-11-17): `docs/API.md`, `docs/API_REFERENCE.md`, `docs/DATABASE.md`, `docs/MIGRATION_JAVA_TO_API.md`, docstrings, `deployment/README.md`
-10. **Zeitzonen-Fix (2026-12-13)**: `migrations/01_datetime_to_timestamp/migrate_datetime_to_timestamp.py` setzt die MariaDB-Session jetzt auf `+00:00` — vorher wurden die berechneten UTC-Werte als Berliner Ortszeit gespeichert und landeten 1 h (Winter) bzw. 2 h (Sommer) zu früh. Die lokale DB-Kopie wurde entsprechend repariert und gegen `backup_before_timestamp.sql` geprüft (alle 61464 Verkäufe stimmen).
+10. **Zeitzonen-Fix (2026-12-13)**: Migration 01 lief in einer MariaDB-Session mit `SYSTEM`-Zeitzone (Europe/Berlin) und hat die Zeitstempel zweimal verschoben — einmal beim Schreiben der berechneten UTC-Werte, einmal beim `ALTER TABLE ... MODIFY TIMESTAMP`. Jetzt setzen **beide** Schritte die Session auf `+00:00` (`migrate_datetime_to_timestamp.py` und `datetime_to_timestamp.sql`); Ergebnis: Dump `17:14:45` (CET) → `16:14:45` UTC, Dump `12:09:02` (CEST) → `10:09:02` UTC. Die lokale DB-Kopie wurde repariert und gegen den Live-Dump geprüft (61463 Verkäufe, 0 Abweichungen).
 
 ---
 
