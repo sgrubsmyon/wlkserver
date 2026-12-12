@@ -146,6 +146,9 @@ def migrate():
         database=db_name,
     )
     cursor = conn.cursor()
+    # The UTC values computed below are written as naive timestamps; the session
+    # must not convert them again (SYSTEM would shift them by the Berlin offset).
+    cursor.execute("SET time_zone = '+00:00'")
 
     changed_count = 0
     skipped_count = 0
