@@ -17,6 +17,7 @@ from python.models import (
 )
 
 from python.business.dsfinvk_export import build_dsfinvk_files
+from python.utils.times import local
 
 EXPORT_FILES = {
     "cashpointclosing.csv",
@@ -194,6 +195,16 @@ def test_builds_all_files_with_index_header(session, monkeypatch):
     assert files["businesscases.csv"].decode().startswith(
         "Z_KASSE_ID;Z_ERSTELLUNG;Z_NR;GV_TYP;GV_NAME;AGENTUR_ID;"
         "UST_SCHLUESSEL;Z_UMS_BRUTTO;Z_UMS_NETTO;Z_UST\r\n"
+    )
+
+
+def test_z_erstellung_is_local_time_without_zone(session, monkeypatch):
+    tag, _ = _seed_export(session, monkeypatch)
+    files = build_dsfinvk_files(session, tag.id)
+
+    # DSFinV-K reads a timestamp without a zone designator as local time.
+    assert _rows(files["cashpointclosing.csv"])[0]["Z_ERSTELLUNG"] == (
+        local(tag.zeitpunkt_real).strftime("%Y-%m-%dT%H:%M:%S")
     )
 
 

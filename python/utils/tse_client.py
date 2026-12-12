@@ -13,7 +13,7 @@ import os
 import subprocess
 import threading
 from base64 import b64encode
-from datetime import datetime
+from datetime import datetime, timezone
 from functools import wraps
 from io import BytesIO
 from tarfile import open as tarfile_open
@@ -117,8 +117,8 @@ def _first_serial_number(data: bytes) -> bytes | None:
 
 
 def now_iso() -> str:
-    """Current time in the DSFinV-K format `yyyy-MM-dd'T'HH:mm:ss.SSSXXX`."""
-    return datetime.now().astimezone().isoformat(timespec="milliseconds")
+    """Current time in the DSFinV-K format `yyyy-MM-dd'T'HH:mm:ss.SSSZ` (UTC)."""
+    return datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
 
 
 def _clock_error() -> str | None:
@@ -142,8 +142,12 @@ def _clock_error() -> str | None:
 
 
 def _log_time(value) -> str:
-    """TSE `logTime` (unix seconds) in the DSFinV-K timestamp format."""
-    return datetime.fromtimestamp(value).astimezone().isoformat(timespec="milliseconds")
+    """TSE `logTime` (unix seconds) in the DSFinV-K timestamp format (UTC)."""
+    return (
+        datetime.fromtimestamp(value, timezone.utc)
+        .isoformat(timespec="milliseconds")
+        .replace("+00:00", "Z")
+    )
 
 
 class SeStartTransactionResult(ctypes.Structure):

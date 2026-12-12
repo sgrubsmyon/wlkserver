@@ -25,6 +25,7 @@ from ..models import (
     Verkauf,
     VerkaufPdf,
 )
+from ..utils.times import local
 from .special_artikel import SPECIAL_ARTIKEL
 
 ESC = b"\x1b"
@@ -141,9 +142,7 @@ def _datetime(value) -> str:
     """Format a stored (UTC) timestamp in the shop's local time."""
     if not value:
         return ""
-    if value.tzinfo is None:
-        value = value.replace(tzinfo=timezone.utc)
-    return value.astimezone().strftime("%d.%m.%Y, %H:%M:%S Uhr")
+    return local(value).strftime("%d.%m.%Y, %H:%M:%S Uhr")
 
 
 def _tse_datetime(value: str | None) -> str:
@@ -207,7 +206,7 @@ def _anzahlung_name(session: Session, beleg_nr: int) -> str:
     if original is None:
         return "Anzahlungsauflösung"
     return (
-        f"Anzahlung vom {original.datum.strftime('%d.%m.%Y, %H:%M Uhr')}, "
+        f"Anzahlung vom {local(original.datum).strftime('%d.%m.%Y, %H:%M Uhr')}, "
         f"Rech.-Nr. {original.anzahlung_in_beleg_nr}"
     )
 

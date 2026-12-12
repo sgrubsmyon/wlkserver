@@ -42,6 +42,7 @@ from .special_artikel import SPECIAL_ARTIKEL
 from .vat_calculator import _to_decimal
 
 from .. import config
+from ..utils.times import local
 
 logger = logging.getLogger(__name__)
 
@@ -299,7 +300,8 @@ def build_dsfinvk_files(session: Session, abrechnung_tag_id: int) -> dict[str, b
     cfg = _config()
     zvalues = {
         "Z_KASSE_ID": at.z_kasse_id or cfg["Z_KASSE_ID"],
-        "Z_ERSTELLUNG": at.zeitpunkt_real.strftime("%Y-%m-%dT%H:%M:%S"),
+        # DSFinV-K: ISO 8601 without a zone is read as local time.
+        "Z_ERSTELLUNG": local(at.zeitpunkt_real).strftime("%Y-%m-%dT%H:%M:%S"),
         "Z_NR": at.id,
     }
 
@@ -326,7 +328,7 @@ def build_dsfinvk_files(session: Session, abrechnung_tag_id: int) -> dict[str, b
 
     closing = {
         **zvalues,
-        "Z_BUCHUNGSTAG": at.zeitpunkt.date().isoformat(),
+        "Z_BUCHUNGSTAG": local(at.zeitpunkt).date().isoformat(),
         "TAXONOMIE_VERSION": cfg["TAXONOMIE_VERSION"],
         "Z_START_ID": str(at.beleg_nr_von),
         "Z_ENDE_ID": str(at.beleg_nr_bis),

@@ -42,6 +42,7 @@ from ..models import (
     ZaehlprotokollDetails,
 )
 from ..utils import ods
+from ..utils.times import local
 from .errors import NotFoundError
 from .vat_calculator import calculate_vat
 
@@ -197,7 +198,7 @@ def export_bestellung(session, bestell_nr: int, typ: str) -> bytes:
     """Fill `Bestellvorlage_<typ>.ods` with one order (date, KW, positions)."""
     order, rows = _order_details(session, bestell_nr, typ)
     document, sheet = _writer(f"Bestellvorlage_{typ}.ods", model_row=8)
-    sheet.set(1, 2, order.bestell_datum.strftime("%d.%m.%Y"))  # C2
+    sheet.set(1, 2, local(order.bestell_datum).strftime("%d.%m.%Y"))  # C2
     sheet.set(1, 8, order.kw)  # I2
     for index, (detail, artikel, _, lieferant) in enumerate(rows):
         vk_preis = artikel.empf_vk_preis if artikel.empf_vk_preis is not None else artikel.vk_preis
@@ -259,7 +260,7 @@ def _settlement_rows(session, kind: str, settlement_id: int):
     if kind == "tag":
         row = session.get(AbrechnungTag, settlement_id)
         vat_model = AbrechnungTagMwst
-        label = row.zeitpunkt.strftime("%d.%m.%Y") if row else None
+        label = local(row.zeitpunkt).strftime("%d.%m.%Y") if row else None
         template = "Tagesabrechnung.ods"
     elif kind == "monat":
         row = session.get(AbrechnungMonat, settlement_id)
@@ -413,7 +414,7 @@ def _write_count_protocol(session, sheet, settlement) -> None:
 
     line = 27
     sheet.set(line, 0, "Zählprotokoll:")
-    sheet.set(line, 1, protocol.zeitpunkt.strftime("%d.%m.%Y %H:%M"))
+    sheet.set(line, 1, local(protocol.zeitpunkt).strftime("%d.%m.%Y %H:%M"))
     line += 1
     for detail in details:
         sheet.set(line, 0, f"{_money_label(detail.einheit)} {CURRENCY}, Anzahl:")

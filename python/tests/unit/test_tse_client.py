@@ -5,7 +5,7 @@ import time
 import pytest
 
 from python.utils import tse_client as tse_module
-from python.utils.tse_client import _first_serial_number, _oid_from_asn1
+from python.utils.tse_client import _first_serial_number, _log_time, _oid_from_asn1, now_iso
 
 
 @pytest.fixture(autouse=True)
@@ -43,6 +43,12 @@ def test_first_serial_number_offset():
 
 def test_first_serial_number_rejects_other_encoding():
     assert _first_serial_number(bytes([0x30, 5, 0x04, 0x01, 1, 2, 3])) is None
+
+
+def test_tse_timestamps_are_utc_with_z():
+    # DSFinV-K: TSE log times as "YYYY-MM-DDThh:mm:ss.fffZ" (UTC).
+    assert _log_time(0) == "1970-01-01T00:00:00.000Z"
+    assert now_iso().endswith("Z")
 
 
 def test_se_api_calls_are_serialized(monkeypatch):
