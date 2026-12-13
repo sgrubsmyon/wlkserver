@@ -127,9 +127,12 @@ def leergut(payload: WarenkorbLeergut, session: SessionDep):
     if artikel is None:
         raise DomainError(detail="Artikel not found")
     pfand = artikel.produktgruppe.pfand if artikel.produktgruppe is not None else None
-    if pfand is None or pfand.artikel is None or pfand.artikel.vk_preis is None:
+    pfand_artikel = pfand.artikel if pfand is not None else None
+    # Reloading the quantity of a return row passes the deposit article itself.
+    if pfand_artikel is None and artikel.pfand is not None:
+        pfand_artikel = artikel
+    if pfand_artikel is None or pfand_artikel.vk_preis is None:
         raise DomainError(detail=f"No Pfand configured for {artikel.artikel_name}")
-    pfand_artikel = pfand.artikel
     pg = pfand_artikel.produktgruppe
     mwst_satz = float(pg.mwst.mwst_satz) if pg is not None and pg.mwst is not None else 0.0
     total = (Decimal(str(pfand_artikel.vk_preis)) * Decimal(payload.stueckzahl)).quantize(
