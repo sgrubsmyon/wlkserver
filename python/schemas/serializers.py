@@ -11,6 +11,9 @@ def verkauf_public(verkauf, include_details=True, include_mwst=True) -> dict:
                 "artikel_name": d.artikel.artikel_name if d.artikel else None,
                 "artikel_kurzname": d.artikel.kurzname if d.artikel else None,
                 "artikel_nr": d.artikel.artikel_nr if d.artikel else None,
+                "lieferant_name": (
+                    d.artikel.lieferant.lieferant_name
+                    if d.artikel and d.artikel.lieferant else None),
                 "lieferant_kurzname": (
                     d.artikel.lieferant.lieferant_kurzname
                     if d.artikel and d.artikel.lieferant else None),

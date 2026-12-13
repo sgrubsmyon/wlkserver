@@ -228,6 +228,7 @@ class VerkaufDetailsPublic(VerkaufDetailsBase):
     artikel_name: str | None = None
     artikel_kurzname: str | None = None
     artikel_nr: str | None = None
+    lieferant_name: str | None = None
     lieferant_kurzname: str | None = None
     artikel_vk_preis: float | None = None
     artikel_variabler_preis: bool = False
@@ -475,6 +476,7 @@ class BestellungDetailsPublic(SQLModel):
     # joined from `artikel` so the client can render an order without N+1 calls
     artikel_name: str | None = None
     artikel_nr: str | None = None
+    lieferant_name: str | None = None
     lieferant_kurzname: str | None = None
     vk_preis: float | None = None
     vpe: int | None = None
@@ -569,6 +571,7 @@ class WarenkorbPosition(SQLModel):
     artikel_id: int
     artikel_name: str = ""
     kurzname: str | None = None
+    lieferant_name: str | None = None
     lieferant_kurzname: str | None = None
     artikel_nr: str = ""
     stueckzahl: int = 1

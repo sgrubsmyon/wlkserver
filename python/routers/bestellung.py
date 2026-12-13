@@ -202,6 +202,7 @@ def read_single_bestellung(
         BestellungDetailsPublic.model_validate(d, update={
             "artikel_name": a.artikel_name,
             "artikel_nr": a.artikel_nr,
+            "lieferant_name": a.lieferant.lieferant_name if a.lieferant else None,
             "lieferant_kurzname": a.lieferant.lieferant_kurzname if a.lieferant else None,
             "vk_preis": a.vk_preis,
             "vpe": a.vpe,
