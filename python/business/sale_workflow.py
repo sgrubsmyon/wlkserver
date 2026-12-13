@@ -466,14 +466,16 @@ def expand_details(session, details):
 def receipt_discount_rows(session, article_rows, factor: Decimal) -> list[VerkaufDetails]:
     """One negative RABATT line per VAT rate for "Rabatt auf Beleg".
 
-    Articles that already carry a discount are skipped (they are not discounted
-    twice).
+    Articles that already carry a discount and voucher purchases are skipped:
+    buying a voucher is a value transfer, not a sale that can be discounted.
     """
     rows: list[VerkaufDetails] = []
     sums: dict[float, Decimal] = {}
     for line, mwst_satz, has_discount in article_rows:
-        if not has_discount:
-            sums[mwst_satz] = sums.get(mwst_satz, Decimal("0")) + Decimal(str(line.ges_preis))
+        artikel = session.get(Artikel, line.artikel_id) if line.artikel_id is not None else None
+        if has_discount or (artikel is not None and artikel.artikel_nr == "GUTSCHEIN"):
+            continue
+        sums[mwst_satz] = sums.get(mwst_satz, Decimal("0")) + Decimal(str(line.ges_preis))
     rabatt_artikel = _special_artikel(session, "beleg_rabatt")
     for mwst_satz, summe in sums.items():
         reduction = (factor * summe).quantize(CENT, rounding=ROUND_HALF_UP)
