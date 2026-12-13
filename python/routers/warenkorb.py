@@ -167,9 +167,10 @@ def rabatt(payload: WarenkorbRabatt, session: SessionDep):
     """Apply a discount and return the rows to display.
 
     Per article: returns the echoed article row (with `rabatt_absolut` for the
-    sale payload) followed by its negative Rabatt rows. With `beleg=true`
-    the discount applies to the whole receipt and returns one negative row per
-    VAT rate, skipping articles that already carry a discount.
+    sale payload) followed by its negative Rabatt rows. An absolute discount is
+    per unit. With `beleg=true` the discount applies to the whole receipt and
+    returns one negative row per VAT rate, skipping articles that already carry
+    a discount.
     """
     if payload.rabatt.art == "relativ" and not 0 < payload.rabatt.wert < 1:
         raise DomainError(detail="Relative discount must be between 0 and 1")
@@ -200,10 +201,9 @@ def rabatt(payload: WarenkorbRabatt, session: SessionDep):
         total = _line_total(session, item)
         if total <= 0:
             raise DomainError(detail="Rabatt requires a positive line price")
+        wert = Decimal(str(payload.rabatt.wert))
         amount = (
-            Decimal(str(payload.rabatt.wert)) * total
-            if payload.rabatt.art == "relativ"
-            else Decimal(str(payload.rabatt.wert))
+            wert * total if payload.rabatt.art == "relativ" else wert * Decimal(item.stueckzahl)
         ).quantize(CENT, rounding=ROUND_HALF_UP)
         if amount <= 0:
             raise DomainError(detail="Rabatt amount is zero")
