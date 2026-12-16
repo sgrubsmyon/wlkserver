@@ -673,7 +673,7 @@ def check_ec_payment_threshold(total, ec_zahlung=None):
     return ec_payment_threshold_check(total, bool(ec_zahlung))
 
 
-def create_sale(session: Session, payload, user_id=None):
+def create_sale(session: Session, payload, user_id=None, terminal_id=None):
     """Book a complete sale: positions, VAT rows, voucher, Anzahlung, Kassenstand.
 
     Everything is written in one transaction. Returns `(verkauf, change, ec_warning)`.
@@ -704,6 +704,7 @@ def create_sale(session: Session, payload, user_id=None):
         ec_zahlung=payload.ec_zahlung,
         kunde_gibt=payload.kunde_gibt,
         user_id=user_id,
+        terminal_id=terminal_id,
     )
     try:
         # A failure must not leave a half-booked receipt behind.
@@ -807,6 +808,7 @@ def create_sale(session: Session, payload, user_id=None):
         payload.ec_zahlung,
         user_id,
         transaction_id=getattr(payload, "tse_transaction_id", None),
+        terminal_id=terminal_id,
     )
     kick_upload_worker()
     return new_v, change, ec_warning

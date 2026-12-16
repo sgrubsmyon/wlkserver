@@ -14,6 +14,7 @@ from sqlmodel import func, select
 from ..models import (
     AbrechnungTag,
     Gutschein,
+    Terminal,
     User,
     Verkauf,
 )
@@ -23,7 +24,7 @@ from ..schemas import (
 )
 from ..schemas.serializers import verkauf_public
 from ..session import SessionDep
-from ..dependencies import require_user
+from ..dependencies import require_user, get_current_terminal
 from ..models import User
 from .. import config
 from ..business.receipt import build_receipt, ensure_receipt_token, render_escpos
@@ -162,7 +163,12 @@ def read_verkauf_escpos(beleg_nr: int, session: SessionDep) -> Response:
 
 
 @router.post("/", response_model=VerkaufPublic)
-def create_verkauf(verkauf: VerkaufCreate, session: SessionDep, _user: User = Depends(require_user)):
+def create_verkauf(
+    verkauf: VerkaufCreate,
+    session: SessionDep,
+    _user: User = Depends(require_user),
+    terminal: Terminal | None = Depends(get_current_terminal),
+):
     """Book a sale and return the stored receipt (requires a logged-in user).
 
     `create_sale` expands Pfand/discount/voucher lines, writes positions, VAT,
@@ -172,7 +178,9 @@ def create_verkauf(verkauf: VerkaufCreate, session: SessionDep, _user: User = De
     errors from `create_sale`.
     """
     new_v, change, ec_warning = create_sale(
-        session, verkauf, user_id=getattr(_user, "user_id", None)
+        session, verkauf,
+        user_id=getattr(_user, "user_id", None),
+        terminal_id=getattr(terminal, "terminal_id", None),
     )
     result = read_single_verkauf(new_v.beleg_nr, session)
     result["ec_warning"] = ec_warning
@@ -184,7 +192,13 @@ def create_verkauf(verkauf: VerkaufCreate, session: SessionDep, _user: User = De
 
 
 @router.post("/{beleg_nr}/storno", response_model=dict)
-def storno_verkauf(beleg_nr: int, session: SessionDep, cash_refund: bool = True, _user: User = Depends(require_user)):
+def storno_verkauf(
+    beleg_nr: int,
+    session: SessionDep,
+    cash_refund: bool = True,
+    _user: User = Depends(require_user),
+    terminal: Terminal | None = Depends(get_current_terminal),
+):
     """Storno a receipt that is not yet part of a completed Tagesabschluss.
 
     The shop can only refund in cash, so `cash_refund` defaults to true (see
@@ -195,6 +209,7 @@ def storno_verkauf(beleg_nr: int, session: SessionDep, cash_refund: bool = True,
         beleg_nr,
         user_id=getattr(_user, "user_id", None),
         cash_refund=cash_refund,
+        terminal_id=getattr(terminal, "terminal_id", None),
     )
     return read_single_verkauf(storno.beleg_nr, session)
 

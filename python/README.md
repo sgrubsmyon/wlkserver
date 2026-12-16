@@ -349,6 +349,33 @@ change a role with `POST /users/` or `PATCH /users/{user_id}`. Deactivating a
 user blocks existing tokens on the next request. Passwords are bcrypt-hashed;
 the only password rule currently is non-empty.
 
+## Terminals (per-device client data)
+
+Each client device (laptop, tablet, …) has a `terminal` row
+(`migrations/10_terminal/`) holding its `TERMINAL_*` values, because they differ
+per device and cannot come from a build-time environment variable. The device
+identifies itself with a random token the client keeps in an httpOnly cookie
+and sends as `X-Terminal-Token`; the table stores only its SHA-256 hash. There
+is no browser fingerprint: browsers expose no stable hardware identity, so it
+would misfire after OS/browser updates and still miss a hardware swap.
+
+| Action | Endpoint |
+|---|---|
+| Data of the calling device | `GET /terminal/current` (404 = device not approved) |
+| List terminals | `GET /terminal/` (admin) |
+| Create terminal and bind this device | `POST /terminal/` (admin) |
+| Replace a terminal's data | `PATCH /terminal/{terminal_id}` (admin) |
+| Bind this device to an existing terminal | `POST /terminal/{terminal_id}/bind` (admin) |
+| Unbind the device (needs a new approval) | `POST /terminal/{terminal_id}/reset` (admin) |
+| Delete a terminal | `DELETE /terminal/{terminal_id}` (admin) |
+
+`TERMINAL_SW_BRAND` and `TERMINAL_SW_VERSION` are served by the API and not
+stored per device. `verkauf.terminal_id` and `tse_transaction.terminal_id`
+record which device booked a receipt; they stay empty for scripted sales
+without a device token. The client locks an unknown device after login: an
+admin enters the data on `/terminaldaten`, a non-admin sees a hint and can only
+log out.
+
 ## Transport security (HTTPS on the LAN)
 
 The API and web app are intended for a local network. For production use an

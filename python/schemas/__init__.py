@@ -527,6 +527,27 @@ class UserPublic(SQLModel):
     pref_theme: str | None = None
 
 
+# The per-device terminal data (the client's `TERMINAL_*` values). `sw_brand`
+# and `sw_version` are served by the API and not editable.
+class TerminalPublic(SQLModel):
+    terminal_id: int
+    name: str
+    dsfinvk_terminal_id: str | None = None
+    brand: str | None = None
+    modell: str | None = None
+    seriennr: str | None = None
+    sw_brand: str
+    sw_version: str
+
+
+class TerminalCreate(SQLModel):
+    name: str = Field(max_length=50)
+    dsfinvk_terminal_id: str | None = Field(default=None, max_length=50)
+    brand: str | None = Field(default=None, max_length=50)
+    modell: str | None = Field(default=None, max_length=50)
+    seriennr: str | None = Field(default=None, max_length=50)
+
+
 class UserCreate(SQLModel):
     username: str = Field(max_length=50)
     password: str = Field(min_length=1)

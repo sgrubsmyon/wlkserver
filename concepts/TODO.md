@@ -321,6 +321,7 @@ Full analysis: `concepts/TSE_FAILURE_PATHWAYS.md`. The production TSE can only b
 - [x] `user_id` auto-populated from JWT on all transaction tables
 - [x] logout/me read token from Authorization header
 - [x] SQL migration script created in migrations/02_user_auth/
+- [x] Per-device terminals (2026-12-17): `terminal` table with the `TERMINAL_*` values of one device (`migrations/10_terminal/`), device token in the client's httpOnly cookie sent as `X-Terminal-Token`, only its SHA-256 hash stored; `GET /terminal/current` (404 = unapproved device), admin-only `GET/POST /terminal`, `PATCH/DELETE /terminal/{id}`, `POST /terminal/{id}/bind|reset` in `python/routers/terminal.py`; `terminal_id` attribution on `verkauf`/`tse_transaction`; the client locks unapproved devices and offers `/terminaldaten` to admins. No browser fingerprint is used (unstable and no hardware identity)
 
 ## 🔴 Business-logic gaps (2026-10-28 audit)
 
@@ -332,6 +333,7 @@ Audit of `python/` against the Java POS (`../git/src/org/weltladen_bonn/pos/`). 
 - [x] German legal export (KassensichV/DSFinV-K, GoBD retention); Stammdaten come from `DSFINVK_*` env vars
 - The `Z_GV_Typ` buckets follow the Java SQL conditions; Pfand is recognised via the `pfand` master data (the API creates its sale lines in #2), Rabatt/Aufschlag/Gutschein via the special articles `RABATT1`/`RABATT2`/`ANPASSUNG`/`GUTSCHEIN`/`GUTSCHEINEINLOES`. Two deliberate fixes vs. Java: the opening balance is the first manual cash-in after the *previous settlement's* `kassenstand_id` (Java compares it to `beleg_nr = tag_id - 1`), and the first settlement exports all TSE transactions up to its time (Java's `id - 1` subquery yields none)
 - Refs: `kasse/DSFinVKCSV.java`, `AbrechnungenTag.writeIntoDSFinVKCSVFiles()`. Implementation: `python/business/dsfinvk_export.py`, `python/routers/import_export.py`, hook in `python/routers/abrechnung_tag.py`, tests in `python/tests/test_dsfinvk.py` (6 tests)
+- [ ] `Terminals.csv` still uses the single `DSFINVK_TERMINAL_*` env block; sales now carry `verkauf.terminal_id`, so the export can group the terminal rows per device (follow-up, 2026-12-17)
 
 ### #2 Sale auxiliary lines ✅ Done (2026-10-28)
 - [x] Pfand auto-line: article whose product group has a `pfand` entry gets the deposit article as an extra position (`Kassieren.checkForPfand`, `queryPfandArtikelID`); Leergut/return uses negative quantity

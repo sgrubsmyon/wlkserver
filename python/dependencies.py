@@ -1,15 +1,18 @@
 """Authorization dependencies."""
 from typing import Annotated
 
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from sqlmodel import select
 
 from .models import (
     Anmeldung,
+    Terminal,
     User,
 )
 from .session import SessionDep
 from .utils.auth import decode_token
+from .utils.terminal import TERMINAL_TOKEN_HEADER, terminal_token_hash
 
 bearer_scheme = HTTPBearer(auto_error=False)
 
@@ -52,3 +55,17 @@ def require_admin(session: SessionDep, credentials: CredentialsDep = None) -> Us
     if user.role != "admin":
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Admin role required")
     return user
+
+
+def get_current_terminal(session: SessionDep, request: Request) -> Terminal | None:
+    """The terminal this request comes from, or None for an unknown device.
+
+    Identity is the device token the client keeps in its browser cookie. Routes
+    that do not need it simply do not depend on this, so no extra query runs.
+    """
+    token = request.headers.get(TERMINAL_TOKEN_HEADER)
+    if not token:
+        return None
+    return session.exec(
+        select(Terminal).where(Terminal.token_hash == terminal_token_hash(token))
+    ).first()

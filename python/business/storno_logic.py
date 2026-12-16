@@ -118,6 +118,7 @@ def create_storno(*args, **kwargs):
             else:
                 session, beleg_nr = args[0], args[1]
     user_id = kwargs.get("user_id")
+    terminal_id = kwargs.get("terminal_id")
     # `commit=False` lets the caller (the storno endpoint) book the whole storno -
     # receipt, voucher/installment reversal and cash payout - in one transaction.
     commit = kwargs.get("commit", True)
@@ -131,6 +132,7 @@ def create_storno(*args, **kwargs):
         kunde_gibt=None,
         storno_von=beleg_nr,
         user_id=user_id,
+        terminal_id=terminal_id,
     )
     storno_sale.beleg_nr = None
     session.add(storno_sale)
@@ -218,6 +220,7 @@ def storno_sale(
     beleg_nr: int,
     user_id=None,
     cash_refund: bool = True,
+    terminal_id=None,
 ) -> Verkauf:
     """Storno a receipt: reversing receipt, voucher/installment reversal, cash payout.
 
@@ -243,7 +246,9 @@ def storno_sale(
             locks.enter_context(VOUCHER_LOCK)
             if payout_cash:
                 locks.enter_context(KASSENSTAND_LOCK)
-            storno = create_storno(session, beleg_nr, user_id=user_id, commit=False)
+            storno = create_storno(
+                session, beleg_nr, user_id=user_id, terminal_id=terminal_id, commit=False
+            )
             handle_storno_voucher(session, original, commit=False)
             handle_storno_installment(session, original, commit=False)
             if payout_cash:
@@ -268,7 +273,7 @@ def storno_sale(
             select(VerkaufMwst).where(VerkaufMwst.beleg_nr == storno.beleg_nr)
         ).all()
     }
-    sign_receipt(session, storno.beleg_nr, gross, False, user_id)  # refund always "Bar"
+    sign_receipt(session, storno.beleg_nr, gross, False, user_id, terminal_id=terminal_id)  # refund always "Bar"
     kick_upload_worker()
     return storno
 

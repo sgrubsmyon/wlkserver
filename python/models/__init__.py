@@ -35,6 +35,7 @@ from .tables import (
     Bestellung,
     BestellungDetails,
     TSETransaction,
+    Terminal,
     User,
     Anmeldung,
     BESTELLUNG_TYPEN,

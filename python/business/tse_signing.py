@@ -80,7 +80,7 @@ def get_open_transaction(session: Session, transaction_id: int) -> TSETransactio
     return row
 
 
-def start_transaction(session: Session, user_id=None) -> TSETransaction:
+def start_transaction(session: Session, user_id=None, terminal_id=None) -> TSETransaction:
     """Start the Vorgang of a new basket (first article added to the cart)."""
     # Java `startTransaction()` aborts a leftover transaction before starting.
     for leftover in open_transactions(session):
@@ -92,6 +92,7 @@ def start_transaction(session: Session, user_id=None) -> TSETransaction:
         transaction_start=started.get("transaction_start"),
         tse_error=started.get("tse_error"),
         user_id=user_id,
+        terminal_id=terminal_id,
     )
     session.add(row)
     session.commit()
@@ -120,7 +121,7 @@ def abort_transaction(session: Session, transaction_id: int) -> TSETransaction:
 
 
 def sign_receipt(session, beleg_nr: int, gross_by_rate, ec_zahlung: bool,
-                 user_id=None, transaction_id: int | None = None) -> None:
+                 user_id=None, transaction_id: int | None = None, terminal_id=None) -> None:
     """Sign one receipt and store its `tse_transaction` row.
 
     With `transaction_id` the basket's open transaction is finished. Without it
@@ -145,6 +146,7 @@ def sign_receipt(session, beleg_nr: int, gross_by_rate, ec_zahlung: bool,
             row.signature_base64 = finished.get("signature_base64")
             row.tse_error = finished.get("tse_error") or row.tse_error
             row.user_id = row.user_id or user_id
+            row.terminal_id = row.terminal_id or terminal_id
             session.add(row)
         else:
             signed = tse_client.create_transaction(PROCESS_TYPE, process_data, training)
@@ -162,6 +164,7 @@ def sign_receipt(session, beleg_nr: int, gross_by_rate, ec_zahlung: bool,
                 tse_error=signed.get("tse_error"),
                 process_data=process_data,
                 user_id=user_id,
+                terminal_id=terminal_id,
             ))
         session.commit()
     except Exception:

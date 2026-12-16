@@ -16,6 +16,7 @@ from sqlmodel import select
 
 from ..models import (
     TSETransaction,
+    Terminal,
     User,
     Verkauf,
 )
@@ -30,7 +31,7 @@ from ..business.tse_signing import (
 )
 from ..utils.tse_client import PIN_LENGTH, PUK_LENGTH, tse_client
 from ..config import tse_time_admin_pin
-from ..dependencies import bearer_scheme, require_admin, require_user
+from ..dependencies import bearer_scheme, get_current_terminal, require_admin, require_user
 from ..utils.pagination import paginate
 
 router = APIRouter(
@@ -120,7 +121,13 @@ def read_single_tse_transaction(transaction_id: int, session: SessionDep) -> TSE
 
 
 @router.post("/transaction", response_model=TSETransactionPublic)
-def create_tse_transaction(payload: TSETransactionCreate, session: SessionDep, credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme), _user=Depends(require_user)):
+def create_tse_transaction(
+    payload: TSETransactionCreate,
+    session: SessionDep,
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
+    _user=Depends(require_user),
+    terminal: Terminal | None = Depends(get_current_terminal),
+):
     """Sign a transaction on the TSE and store it.
 
     Values missing from the payload are taken from the signing client (numbers,
@@ -155,6 +162,7 @@ def create_tse_transaction(payload: TSETransactionCreate, session: SessionDep, c
         tse_error=payload.tse_error if payload.tse_error is not None else signed["tse_error"],
         process_data=payload.process_data,
         user_id=user_id,
+        terminal_id=getattr(terminal, "terminal_id", None),
     )
     new_t.transaction_id = None
     session.add(new_t)
@@ -164,9 +172,17 @@ def create_tse_transaction(payload: TSETransactionCreate, session: SessionDep, c
 
 
 @router.post("/transaction/start", response_model=TSETransactionPublic)
-def start_tse_transaction(session: SessionDep, _user: User = Depends(require_user)):
+def start_tse_transaction(
+    session: SessionDep,
+    _user: User = Depends(require_user),
+    terminal: Terminal | None = Depends(get_current_terminal),
+):
     """Start the TSE transaction of a new basket (first article scanned)."""
-    row = start_basket_transaction(session, user_id=getattr(_user, "user_id", None))
+    row = start_basket_transaction(
+        session,
+        user_id=getattr(_user, "user_id", None),
+        terminal_id=getattr(terminal, "terminal_id", None),
+    )
     return TSETransactionPublic.model_validate(row)
 
 

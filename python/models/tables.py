@@ -175,6 +175,7 @@ class Verkauf(VerkaufBase, table=True):
 
     # foreign keys
     storno_von: int | None = Field(default=None, foreign_key="verkauf.beleg_nr") # sa_column_kwargs={"unsigned": True},
+    terminal_id: int | None = Field(default=None, foreign_key="terminal.terminal_id")
 
     # relationships
     # Self-referential relationships (original <-> storno)
@@ -452,6 +453,26 @@ class TSETransaction(SQLModel, table=True):
     tse_error: str | None = Field(default=None)
     process_data: str | None = Field(max_length=65, default=None)
     user_id: int | None = Field(default=None, foreign_key="user.user_id")
+    terminal_id: int | None = Field(default=None, foreign_key="terminal.terminal_id")
+
+
+class Terminal(SQLModel, table=True):
+    """A device the client runs on, with its per-device `TERMINAL_*` data.
+
+    The device identifies itself with a random token kept in its browser cookie;
+    only the token's hash is stored. `token_hash` is NULL while no device is
+    bound to the terminal, so a replaced device can be re-bound.
+    """
+
+    __tablename__ = "terminal"
+
+    terminal_id: int | None = Field(default=None, primary_key=True)
+    name: str = Field(max_length=50, nullable=False)
+    dsfinvk_terminal_id: str | None = Field(max_length=50, default=None)
+    brand: str | None = Field(max_length=50, default=None)
+    modell: str | None = Field(max_length=50, default=None)
+    seriennr: str | None = Field(max_length=50, default=None)
+    token_hash: str | None = Field(max_length=64, default=None, unique=True)
 
 
 class User(SQLModel, table=True):
