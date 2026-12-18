@@ -551,6 +551,8 @@ class TSEClient:
             "pin_state": None,
             "life_cycle_state": None,
             "time_error": self.time_error,
+            "client_id": CLIENT_ID.decode("utf-8", "replace"),
+            "client_id_length": len(CLIENT_ID),
             "client_registered": self.client_registered,
             # `None` = not observed yet; the TSE has no read-only blocked check.
             "pins": {

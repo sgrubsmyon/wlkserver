@@ -38,6 +38,9 @@ def test_tse_status(client):
     assert "initialized" in body
     assert "opened" in body
     assert "library_loaded" in body
+    from python.utils.tse_client import CLIENT_ID
+    assert body["client_id"] == CLIENT_ID.decode()
+    assert body["client_id_length"] == len(CLIENT_ID)
 
 
 def test_tse_init_requires_admin(client, session):
