@@ -14,6 +14,8 @@ from sqlalchemy.engine import make_url
 _REAL_ENV = set(os.environ)  # real environment variables take precedence
 load_dotenv()
 _DOTENV_KEYS = set(dotenv_values().keys()) - _REAL_ENV
+# Values loaded from .env; a later change of os.environ (systemd, tests) must win.
+_DOTENV_LOADED = {key: os.environ.get(key) for key in _DOTENV_KEYS}
 
 TRAINING_VALUES = ("1", "true", "yes", "on")
 DEFAULT_CORS_ORIGINS = "http://localhost:5173,http://127.0.0.1:5173"
@@ -107,10 +109,14 @@ def tse_time_admin_pin() -> bytes | None:
     """TimeAdmin PIN: the SE API needs a time update after every power-up.
 
     When the value came from `python/.env`, re-read the file: a corrected PIN
-    must work for the next time sync without restarting the API.
+    must work for the next time sync without restarting the API. A value set in
+    the process environment (systemd, tests) takes precedence.
     """
     value = env("TSE_TIME_ADMIN_PIN")
-    if "TSE_TIME_ADMIN_PIN" in _DOTENV_KEYS:
+    if (
+        "TSE_TIME_ADMIN_PIN" in _DOTENV_KEYS
+        and value == _DOTENV_LOADED.get("TSE_TIME_ADMIN_PIN")
+    ):
         fresh = dotenv_values().get("TSE_TIME_ADMIN_PIN")
         if fresh is not None:
             value = fresh
