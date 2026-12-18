@@ -95,7 +95,12 @@ def tse_device_path() -> str | None:
 
 
 def tse_client_id() -> bytes:
-    return (env("TSE_CLIENT_ID", "WeltladenKasse") or "").encode("utf-8")
+    """TSE client id (ERS mapping): the reported cash register id.
+
+    Java uses `Z_KASSE_ID` as the TSE `clientId`, so the TSE mapping and the
+    DSFinV-K register id cannot drift apart. The firmware accepts 1-30 bytes.
+    """
+    return dsfinvk_z_kasse_id().encode("utf-8")
 
 
 def tse_time_admin_pin() -> bytes | None:

@@ -36,7 +36,6 @@ VALUES = {
     ),
     "TSE_DEVICE_PATH": "/dev/ttyACM0",
     "TSE_LIB_PATH": "/opt/wlkserver/libse-api-c.so",
-    "TSE_CLIENT_ID": "WeltladenKasse",
     "TSE_TIME_ADMIN_PIN": "12345678",
     "TSE_ID": "1",
     "TSE_COMMISSIONING_LOG": "python/tse_commissioning.jsonl",

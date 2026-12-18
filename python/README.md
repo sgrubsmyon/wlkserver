@@ -85,7 +85,7 @@ points here for the production setup.
 | `CORS_ORIGINS` | SvelteKit dev server (`localhost:5173`, `127.0.0.1:5173`) | Comma-separated allowed browser origins |
 | `TRAINING_MODE` | off | `1`/`true`/`yes`/`on` runs the whole instance against the training database |
 | `TRAINING_DB_URL` | — | SQLAlchemy URL of the **persistent** training sandbox (a separate MariaDB database); required when `TRAINING_MODE` is set. In-memory SQLite is rejected |
-| `TSE_DEVICE_PATH`, `TSE_LIB_PATH`, `TSE_CLIENT_ID` | unset / `WeltladenKasse` | TSE (cryptovision SE-API) adapter settings |
+| `TSE_DEVICE_PATH`, `TSE_LIB_PATH` | unset | TSE (cryptovision SE-API) adapter settings |
 | `TSE_TIME_ADMIN_PIN` | unset | TimeAdmin PIN, needed for the time update the TSE requires after every power-up |
 | `TSE_ID` | unset | TSE number stored in `abrechnung_tag_tse` (Java `bc.TSE_ID`, used by DSFinV-K) |
 | `TSE_COMMISSIONING_LOG` | `python/tse_commissioning.jsonl` | JSONL file recording the TSE commissioning steps (no PINs/PUKs) |
@@ -109,6 +109,10 @@ points here for the production setup.
 `deployment/generate_env_example.py`; do not edit it by hand. It contains
 dummy values and leaves optional blocks (training, TSE, FTPS, image/template
 dirs) commented out.
+
+`DSFINVK_Z_KASSE_ID` is also the TSE client id (`se_registerClient`, 1-30
+bytes): like the Java POS (`Z_KASSE_ID`), the reported cash register id is
+mapped to the TSE key, so there is no separate `TSE_CLIENT_ID`.
 
 Path rules for the receipt upload:
 

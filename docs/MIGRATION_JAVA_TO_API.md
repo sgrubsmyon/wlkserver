@@ -103,7 +103,7 @@ is in `python/README.md`; the migration-relevant ones are:
 | `DBHOST`, `DBNAME`, `DBUSER`, `DBPASS` | MariaDB connection (`kassenadmin` for the API) |
 | `AUTH_SECRET` | JWT signing key - must not be the dev default |
 | `TSE_LIB_PATH`, `TSE_DEVICE_PATH` | SE-API library and serial device |
-| `TSE_ID`, `TSE_CLIENT_ID`, `TSE_TIME_ADMIN_PIN` | TSE registration and the TimeAdmin secret (server-side, shared by all tills) |
+| `TSE_ID`, `TSE_TIME_ADMIN_PIN` | TSE registration and the TimeAdmin secret (server-side, shared by all tills); the TSE client id is `DSFINVK_Z_KASSE_ID` |
 | `TSE_COMMISSIONING_LOG` | JSONL log of a commissioning run (no secrets) |
 | `DSFINVK_*` | Company/master data written into the DSFinV-K export |
 | `DSFINVK_EXPORT_DIR` | Where the settlement writes its DSFinV-K zip |

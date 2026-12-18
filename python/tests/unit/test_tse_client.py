@@ -299,7 +299,8 @@ def test_preflight_reports_expected_writes_without_writing(monkeypatch):
     assert result["can_commission"] is True
     assert result["expected_writes"] == [
         "set Admin PUK", "set Admin PIN", "set TimeAdmin PUK", "set TimeAdmin PIN",
-        "se_initialize", "se_updateTime", "se_registerClient (WeltladenKasse)",
+        "se_initialize", "se_updateTime",
+        f"se_registerClient ({tse_module.CLIENT_ID.decode()})",
     ]
     assert calls == []
 

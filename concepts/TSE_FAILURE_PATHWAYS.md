@@ -49,7 +49,7 @@ precisely the "initialisation finishes but wrong" class the user wants to avoid.
 4. `se_authenticateUser("Admin", admin_pin)` (only when LCS is `notInitialized`).
 5. `se_initialize()`.
 6. `se_authenticateUser("TimeAdmin")` + `se_updateTime(server now)` + `se_logOut("TimeAdmin")`.
-7. `se_registerClient(TSE_CLIENT_ID)`.
+7. `se_registerClient(DSFINVK_Z_KASSE_ID)`.
 8. `se_logOut("Admin")`, then `status()`.
 
 This matches the vendor `firstBootTest` order (except the vendor's final
@@ -150,11 +150,12 @@ cannot be corrected retroactively. Closed 2026-11-13 (gap G11): `initialize()` r
 before any write unless `timedatectl` reports `NTPSynchronized=yes`, and the preflight
 reports the clock state; the NTP check remains part of the live-run protocol.
 
-**W2 — Wrong `TSE_CLIENT_ID`.**
-`config.tse_client_id()` defaults to `WeltladenKasse` (14 bytes; valid 1–30). A value
-longer than 30 bytes makes `se_registerClient` fail (safe, TSE stays usable). A wrong but
-valid value maps the wrong ERS id into every signature and the DSFinV-K `Kassen-ID`;
-re-registering is possible with Admin rights, but the old mapping must be removed.
+**W2 — Wrong TSE client id (`DSFINVK_Z_KASSE_ID`).**
+`config.tse_client_id()` is the reported cash register id (Java `Z_KASSE_ID`), so it
+cannot drift from the DSFinV-K `Kassen-ID`; it must be 1–30 bytes. A value longer than
+30 bytes makes `se_registerClient` fail (safe, TSE stays usable). A wrong but valid value
+maps the wrong ERS id into every signature and the DSFinV-K `Kassen-ID`; re-registering
+is possible via `POST /tse/register-client`, but the old mapping must be removed.
 
 **W3 — `ErrorERSalreadyMapped` treated as success** (`utils/tse_client.py:348-356`).
 Harmless on a brand-new TSE (no mappings exist), but it would silently accept a client-id
@@ -240,8 +241,8 @@ Do this in order; stop at the first deviation.
    manager), double-checked character by character, **before** the first HTTP call. PUKs
    are permanent.
 2. **`.env` completed and the API restarted:** `TSE_DEVICE_PATH`, `TSE_TIME_ADMIN_PIN`
-   (**exactly** the value to be used at commissioning), optionally `TSE_CLIENT_ID`,
-   `TSE_ID`. Verify the loaded value, e.g.
+   (**exactly** the value to be used at commissioning), `DSFINVK_Z_KASSE_ID` (also the
+   TSE client id, 1–30 bytes), `TSE_ID`. Verify the loaded value, e.g.
    `python/venv/bin/python -c "from python import config; print(config.tse_time_admin_pin())"`.
 3. **NTP/clock:** `timedatectl` shows synchronised; the host timezone is correct.
 4. **Java POS closed** and no other process on the device (`fuser -v /dev/ttyACM*`).
