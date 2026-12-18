@@ -10,8 +10,9 @@ the Stammdaten (`cashpointclosing.csv`, `location.csv`, `cashregister.csv`,
 `DSFINVK_EXPORT_DIR` after a settlement, mirroring the Java POS.
 
 The Stammdaten are taken from `DSFINVK_*` environment variables (the defaults
-match `BaseClass` in the Java POS); empty values are exported as empty fields,
-so a deployment must set at least the shop's name, address and tax numbers.
+match `BaseClass` in the Java POS); `slaves.csv` lists the per-device terminals
+from the `terminal` table. Empty values are exported as empty fields, so a
+deployment must set at least the shop's name, address and tax numbers.
 """
 from __future__ import annotations
 
@@ -35,6 +36,7 @@ from ..models import (
     Kassenstand,
     Mwst,
     Pfand,
+    Terminal,
     TSETransaction,
 )
 from ..repositories import sales_between
@@ -81,7 +83,6 @@ _CONFIG_KEYS = (
     "LOC_NAME", "LOC_STRASSE", "LOC_PLZ", "LOC_ORT", "LOC_LAND", "LOC_USTID",
     "KASSE_BRAND", "KASSE_MODELL", "KASSE_SERIENNR", "KASSE_SW_BRAND",
     "KASSE_SW_VERSION", "KASSE_BASISWAEH_CODE",
-    "TERMINAL_ID", "TERMINAL_BRAND", "TERMINAL_MODELL", "TERMINAL_SERIENNR",
     "TERMINAL_SW_BRAND", "TERMINAL_SW_VERSION",
 )
 
@@ -361,15 +362,20 @@ def build_dsfinvk_files(session: Session, abrechnung_tag_id: int) -> dict[str, b
         "KASSE_BASISWAEH_CODE": cfg["KASSE_BASISWAEH_CODE"],
         "KEINE_UST_ZUORDNUNG": "0",
     }
-    slaves = {
-        **zvalues,
-        "TERMINAL_ID": cfg["TERMINAL_ID"],
-        "TERMINAL_BRAND": cfg["TERMINAL_BRAND"],
-        "TERMINAL_MODELL": cfg["TERMINAL_MODELL"],
-        "TERMINAL_SERIENNR": cfg["TERMINAL_SERIENNR"],
-        "TERMINAL_SW_BRAND": cfg["TERMINAL_SW_BRAND"],
-        "TERMINAL_SW_VERSION": cfg["TERMINAL_SW_VERSION"],
-    }
+    slaves = [
+        {
+            **zvalues,
+            "TERMINAL_ID": terminal.dsfinvk_terminal_id,
+            "TERMINAL_BRAND": terminal.brand,
+            "TERMINAL_MODELL": terminal.modell,
+            "TERMINAL_SERIENNR": terminal.seriennr,
+            "TERMINAL_SW_BRAND": cfg["TERMINAL_SW_BRAND"],
+            "TERMINAL_SW_VERSION": cfg["TERMINAL_SW_VERSION"],
+        }
+        for terminal in session.exec(
+            select(Terminal).order_by(Terminal.terminal_id)
+        ).all()
+    ]
 
     cases = []
     opening = _opening_balance(session, previous)
@@ -458,7 +464,7 @@ def build_dsfinvk_files(session: Session, abrechnung_tag_id: int) -> dict[str, b
         "cashpointclosing.csv": [closing],
         "location.csv": [location],
         "cashregister.csv": [cashregister],
-        "slaves.csv": [slaves],
+        "slaves.csv": slaves,
         "pa.csv": [],  # Java only writes the header
         "vat.csv": vat_rows,
         "tse.csv": [tse] if tse else [],

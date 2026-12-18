@@ -103,7 +103,7 @@ points here for the production setup.
 | `SOLL_MUENZ_KASSENSTAND`, `SOLL_SCHEIN_KASSENSTAND` | `50.00`, `100.00` | Target coin/note holdings for the Kassenstand reset suggestion |
 | `IMAGES_DIR` | unset | Directory with the article pictures (`<artikel_id>.jpg|png|webp`); unset disables the picture endpoints (503) |
 | `VORLAGEN_DIR` | `../git/vorlagen` | ODS templates for the exports (`Bestellvorlage_*.ods`, `Inventur.ods`, `Tages-/Monats-/Jahresabrechnung.ods`); a missing template fails that export |
-| `DSFINVK_<KEY>` | see below | DSFinV-K Stammdaten (`Z_KASSE_ID`, `TAXONOMIE_VERSION`, `NAME`, `STRASSE`, `PLZ`, `ORT`, `LAND`, `STNR`, `USTID`, `LOC_*`, `KASSE_*`, `TERMINAL_*`) |
+| `DSFINVK_<KEY>` | see below | DSFinV-K Stammdaten (`Z_KASSE_ID`, `TAXONOMIE_VERSION`, `NAME`, `STRASSE`, `PLZ`, `ORT`, `LAND`, `STNR`, `USTID`, `LOC_*`, `KASSE_*`, `TERMINAL_SW_*`); the per-device terminals come from the `terminal` table |
 
 `python/.env.example` is generated from this table by
 `deployment/generate_env_example.py`; do not edit it by hand. It contains
@@ -221,6 +221,11 @@ database) are never included in `transactions_tse.csv`.
 export (`tse_export_<date>_Sig_from_<from>_to_<to>.tar`, Java
 `AbrechnungenTag.exportTSELog()`) to `DSFINVK_EXPORT_DIR` when that variable is
 set.
+
+`slaves.csv` writes one row per `terminal` table row with that device's
+`TERMINAL_ID`, brand, model and serial number; the software fields are the
+deployment-wide `DSFINVK_TERMINAL_SW_BRAND`/`_SW_VERSION`. A shop with no
+approved terminals exports the file with only its header.
 
 The Stammdaten come from `DSFINVK_*` environment variables; the shop's name,
 address and tax numbers must be configured for a usable export (defaults match
@@ -362,7 +367,8 @@ the only password rule currently is non-empty.
 
 Each client device (laptop, tablet, …) has a `terminal` row
 (`migrations/10_terminal/`) holding its `TERMINAL_*` values, because they differ
-per device and cannot come from a build-time environment variable. The device
+per device and cannot come from a build-time environment variable; `slaves.csv`
+of the Tagesabschluss exports one row per terminal. The device
 identifies itself with a random token the client keeps in an httpOnly cookie
 and sends as `X-Terminal-Token`; the table stores only its SHA-256 hash. There
 is no browser fingerprint: browsers expose no stable hardware identity, so it

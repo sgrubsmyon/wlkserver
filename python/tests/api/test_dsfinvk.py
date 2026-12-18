@@ -22,6 +22,7 @@ from python.models import (
     Mwst,
     Pfand,
     Produktgruppe,
+    Terminal,
     TSETransaction,
     Verkauf,
     VerkaufDetails,
@@ -193,6 +194,25 @@ def test_export_endpoint_returns_zip(session, monkeypatch, client):
     assert {"index.xml", "gdpdu-01-09-2004.dtd"} | EXPORT_FILES <= names
 
     assert client.get("/export/dsfinvk/9999").status_code == 404
+
+
+def test_slaves_csv_lists_the_terminal_table(session, monkeypatch):
+    from python.business.dsfinvk_export import build_dsfinvk_files
+
+    tag, _ = _seed_export(session, monkeypatch)
+    session.add_all([
+        Terminal(name="Kasse links", dsfinvk_terminal_id="T1", brand="LENOVO",
+                 modell="ThinkPad", seriennr="S1", token_hash="a" * 64),
+        Terminal(name="Kasse rechts", dsfinvk_terminal_id="T2", brand="HP",
+                 modell="EliteBook", seriennr="S2", token_hash="b" * 64),
+    ])
+    session.commit()
+
+    rows = build_dsfinvk_files(session, tag.id)["slaves.csv"].decode().splitlines()
+
+    assert len(rows) == 3  # header + one row per terminal
+    assert "T1" in rows[1] and "LENOVO" in rows[1] and "S1" in rows[1]
+    assert "T2" in rows[2] and "HP" in rows[2] and "S2" in rows[2]
 
 
 def test_settlement_writes_export_to_configured_dir(session, monkeypatch, client, tmp_path):

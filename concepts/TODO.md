@@ -333,7 +333,7 @@ Audit of `python/` against the Java POS (`../git/src/org/weltladen_bonn/pos/`). 
 - [x] German legal export (KassensichV/DSFinV-K, GoBD retention); Stammdaten come from `DSFINVK_*` env vars
 - The `Z_GV_Typ` buckets follow the Java SQL conditions; Pfand is recognised via the `pfand` master data (the API creates its sale lines in #2), Rabatt/Aufschlag/Gutschein via the special articles `RABATT1`/`RABATT2`/`ANPASSUNG`/`GUTSCHEIN`/`GUTSCHEINEINLOES`. Two deliberate fixes vs. Java: the opening balance is the first manual cash-in after the *previous settlement's* `kassenstand_id` (Java compares it to `beleg_nr = tag_id - 1`), and the first settlement exports all TSE transactions up to its time (Java's `id - 1` subquery yields none)
 - Refs: `kasse/DSFinVKCSV.java`, `AbrechnungenTag.writeIntoDSFinVKCSVFiles()`. Implementation: `python/business/dsfinvk_export.py`, `python/routers/import_export.py`, hook in `python/routers/abrechnung_tag.py`, tests in `python/tests/test_dsfinvk.py` (6 tests)
-- [ ] `Terminals.csv` still uses the single `DSFINVK_TERMINAL_*` env block; sales now carry `verkauf.terminal_id`, so the export can group the terminal rows per device (follow-up, 2026-12-17)
+- [x] `Terminals.csv` uses the single `DSFINVK_TERMINAL_*` env block, while sales carry `verkauf.terminal_id`: **done (2026-12-18)**, `slaves.csv` writes one row per `terminal` row (`dsfinvk_terminal_id`, `brand`, `modell`, `seriennr`); only the deployment-wide `DSFINVK_TERMINAL_SW_BRAND`/`_SW_VERSION` stay in `.env`
 
 ### #2 Sale auxiliary lines ✅ Done (2026-10-28)
 - [x] Pfand auto-line: article whose product group has a `pfand` entry gets the deposit article as an extra position (`Kassieren.checkForPfand`, `queryPfandArtikelID`); Leergut/return uses negative quantity
