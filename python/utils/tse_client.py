@@ -498,6 +498,20 @@ class TSEClient:
             ),
         }
 
+    def _ensure_client(self):
+        """Map this client id on the TSE before using it (once per process).
+
+        A server replacement changes `DSFINVK_Z_KASSE_ID` and with it the client
+        id; the TSE only accepts signatures from a mapped id. Registration is
+        idempotent (`ErrorERSalreadyMapped` counts as success) and needs no PIN
+        in SE-API v3.1.
+        """
+        if self.client_registered is True:
+            return
+        registration = self.register_client()
+        if not registration["registered"]:
+            logger.error("TSE client registration failed: %s", registration.get("status"))
+
     @_locked
     def unblock_user(self, user, puk, new_pin):
         """Repair a blocked PIN with its PUK (`se_unblockUser`).
@@ -923,6 +937,8 @@ class TSEClient:
             return {"status": "failed: device not available", "device_path": self.device_path}
         ready = self._ensure_time(force=force)
         self.initialized = self.life_cycle_state() == LCS_ACTIVE
+        if ready:
+            self._ensure_client()
         return {"status": "initialized" if ready else f"failed: {self.time_error}", **self.status()}
 
     @_locked
@@ -947,6 +963,7 @@ class TSEClient:
                 "transaction_start": now_iso(),
                 "tse_error": "device not available (stub)",
             }
+        self._ensure_client()
         start_res = SeStartTransactionResult()
         client_id = CLIENT_ID
         rc = self.lib.se_startTransaction(
@@ -982,6 +999,7 @@ class TSEClient:
                 "transaction_end": now_iso(),
                 "tse_error": "device not available (stub)",
             }
+        self._ensure_client()
         import base64
 
         proc_bytes = (process_data or "").encode("utf-8")
@@ -1042,6 +1060,7 @@ class TSEClient:
         """
         if not self._ensure_open():
             return b""
+        self._ensure_client()
         if not use_more:
             exported = ctypes.POINTER(ctypes.c_ubyte)()
             length = ctypes.c_uint32(0)

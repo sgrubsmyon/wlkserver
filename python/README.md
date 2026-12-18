@@ -112,7 +112,10 @@ dirs) commented out.
 
 `DSFINVK_Z_KASSE_ID` is also the TSE client id (`se_registerClient`, 1-30
 bytes): like the Java POS (`Z_KASSE_ID`), the reported cash register id is
-mapped to the TSE key, so there is no separate `TSE_CLIENT_ID`.
+mapped to the TSE key, so there is no separate `TSE_CLIENT_ID`. A server
+replacement changes the id; the API maps it automatically before the next
+signing/export (and in `POST /tse/init` without a body), idempotently and
+without a PIN in SE-API v3.1. A terminal switch does not touch the TSE mapping.
 
 Path rules for the receipt upload:
 

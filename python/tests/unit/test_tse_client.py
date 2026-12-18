@@ -79,6 +79,60 @@ def test_se_api_calls_are_serialized(monkeypatch):
     assert peak == 1
 
 
+def test_signing_registers_a_changed_client_id(monkeypatch):
+    """A server replacement changes the client id; signing maps it first."""
+    calls = []
+
+    class FakeLib:
+        def se_registerClient(self, client_id, client_id_len):
+            calls.append(("register", bytes(client_id)))
+            return 0
+
+        def se_startTransaction(self, client_id, client_id_len, process_data, pd_len,
+                                process_type, pt_len, additional, ad_len, result):
+            calls.append(("start", bytes(client_id)))
+            result._obj.transactionNumber = 7
+            return 0
+
+        def se_free(self, pointer):
+            pass
+
+    client = tse_module.tse_client
+    monkeypatch.setattr(client, "lib", FakeLib())
+    monkeypatch.setattr(client, "_open", lambda: True)
+    monkeypatch.setattr(client, "_ensure_open", lambda: True)
+    monkeypatch.setattr(client, "client_registered", None)
+
+    assert client.start_transaction()["transaction_number"] == 7
+    assert client.start_transaction()["transaction_number"] == 7
+    assert calls == [
+        ("register", tse_module.CLIENT_ID),
+        ("start", tse_module.CLIENT_ID),
+        ("start", tse_module.CLIENT_ID),
+    ]
+
+
+def test_ensure_ready_registers_the_client_id(monkeypatch):
+    """`POST /tse/init` without a body also (re-)maps the client id."""
+    calls = []
+
+    class FakeLib:
+        def se_registerClient(self, client_id, client_id_len):
+            calls.append(bytes(client_id))
+            return tse_module.ERS_ALREADY_MAPPED
+
+    client = tse_module.tse_client
+    monkeypatch.setattr(client, "lib", FakeLib())
+    monkeypatch.setattr(client, "_open", lambda: True)
+    monkeypatch.setattr(client, "_ensure_time", lambda **kwargs: True)
+    monkeypatch.setattr(client, "life_cycle_state", lambda: tse_module.LCS_ACTIVE)
+    monkeypatch.setattr(client, "status", lambda: {})
+    monkeypatch.setattr(client, "client_registered", None)
+
+    assert client.ensure_ready(force=True)["status"] == "initialized"
+    assert calls == [tse_module.CLIENT_ID]
+
+
 def test_commissioning_uses_v3_puk_and_unblock(monkeypatch, tmp_path):
     """SE-API v3.1 first boot: `se_initializePuk` + `se_unblockUser` per user.
 

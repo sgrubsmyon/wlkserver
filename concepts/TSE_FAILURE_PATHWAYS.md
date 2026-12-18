@@ -25,7 +25,7 @@ Sources (all verified, not assumed):
 | TimeAdmin PIN | `se_unblockUser("TimeAdmin", puk, pin)` | Yes, with the TimeAdmin PUK |
 | Initialised state (LCS) | `se_initialize()` | **No** — one-way; a retry returns `ErrorSECommunicationFailed` (`se_api.h:445`) |
 | TSE time | `se_updateTime(unixTime)` | Yes going forward; **already written log times keep the wrong value** |
-| Client registration | `se_registerClient(clientId)` | Yes (Admin) |
+| Client registration | `se_registerClient(clientId)` | Yes — automatic before the next signing/export (no PIN in v3.1) |
 | Stored log data | — | Deletable by design (`se_deleteStoredDataUpTo`) |
 
 Consequence: **the PUKs are the only permanent secrets.** A wrong value written into a
@@ -154,8 +154,15 @@ reports the clock state; the NTP check remains part of the live-run protocol.
 `config.tse_client_id()` is the reported cash register id (Java `Z_KASSE_ID`), so it
 cannot drift from the DSFinV-K `Kassen-ID`; it must be 1–30 bytes. A value longer than
 30 bytes makes `se_registerClient` fail (safe, TSE stays usable). A wrong but valid value
-maps the wrong ERS id into every signature and the DSFinV-K `Kassen-ID`; re-registering
-is possible via `POST /tse/register-client`, but the old mapping must be removed.
+maps the wrong ERS id into every signature and the DSFinV-K `Kassen-ID`; re-registering is
+possible (automatically on the next signing/export or via `POST /tse/register-client`),
+but the old mapping must be removed.
+
+**W2a — Server replacement changes the client id.** `DSFINVK_Z_KASSE_ID` is expected to
+change when the master server is replaced (Java `config.properties`). The new id is
+registered automatically before the next signature or export and by `POST /tse/init`
+without a body, so the mapping cannot silently go stale. A terminal switch does not
+change the client id: all tills sign through the server under one id.
 
 **W3 — `ErrorERSalreadyMapped` treated as success** (`utils/tse_client.py:348-356`).
 Harmless on a brand-new TSE (no mappings exist), but it would silently accept a client-id
