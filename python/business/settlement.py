@@ -4,6 +4,7 @@ from __future__ import annotations
 import logging
 from datetime import date, datetime, time, timezone
 from decimal import Decimal
+from pathlib import Path
 
 from sqlmodel import Session, select
 
@@ -28,9 +29,10 @@ from ..schemas import (
     AbrechnungTagCreate,
     AbrechnungTagPublic,
 )
-from ..config import dsfinvk_z_kasse_id, tse_id, training_mode
+from ..config import dsfinvk_export_dir, dsfinvk_z_kasse_id, tse_id, training_mode
 from ..repositories import latest_kassenstand
 from ..utils.pagination import paginate
+from ..utils.times import local
 from .cash_register import aggregate_period, open_period_range
 from .count_protocol import insert_count_protocol
 from .errors import DomainError
@@ -252,23 +254,45 @@ def invalidate_period_settlements(session: Session, zeitpunkt: datetime) -> None
     session.flush()
 
 
-def _export_tse_log(session: Session, last: AbrechnungTag | None, prev_sig: int) -> int | None:
+def _write_tse_export(name: str, data: bytes) -> None:
+    """Archive a TSE export next to the DSFinV-K files (`DSFINVK_EXPORT_DIR`)."""
+    directory = dsfinvk_export_dir()
+    if not data or not directory:
+        return
+    target = Path(directory)
+    target.mkdir(parents=True, exist_ok=True)
+    (target / name).write_bytes(data)
+
+
+def _export_tse_log(session: Session, last: AbrechnungTag | None, prev_sig: int,
+                    when: datetime) -> int | None:
     """Incremental TSE export by signature counter, falling back to the TX range.
 
-    Mirrors Java `AbrechnungenTag.exportTSELog()`. Returns the counter *after* the
-    export (Java `lastSigCounter = tse.getSignatureCounter()`), which is where the
-    next settlement continues.
+    Mirrors Java `AbrechnungenTag.exportTSELog()`: the counter read *before* the
+    export is the last one included (and the one stored for the next
+    settlement), and the export is written as
+    `tse_export_<date>_Sig_from_<from>_to_<to>.tar` into `DSFINVK_EXPORT_DIR`.
     """
     if training_mode():  # Java: no TSE exports in training mode
         return None
     try:
         from ..utils.tse_client import tse_client
 
-        if not tse_client.export_partial(last_excluded_signature_counter=prev_sig):
-            tse_client.export_partial(
-                start_tx_number=_last_settled_tx_number(session, last) + 1
+        last_sig = tse_client.get_signature_counter()
+        date_str = local(when).strftime("%Y-%m-%d")
+        data = tse_client.export_partial(last_excluded_signature_counter=prev_sig)
+        end = last_sig if last_sig is not None else "unknown"
+        name = f"tse_export_{date_str}_Sig_from_{prev_sig + 1}_to_{end}.tar"
+        if not data:
+            last_tx = _last_settled_tx_number(session, last)
+            data = tse_client.export_partial(start_tx_number=last_tx + 1)
+            end = tse_client.get_transaction_counter()
+            name = (
+                f"tse_export_{date_str}_Tx_from_{last_tx + 1}"
+                f"_to_{end if end is not None else 'unknown'}.tar"
             )
-        return tse_client.get_signature_counter()
+        _write_tse_export(name, data)
+        return last_sig
     except Exception:
         logger.exception("TSE export for the Tagesabschluss failed")
         return None
@@ -318,7 +342,7 @@ def create_daily_settlement(
         prev_sig = last.last_tse_sig_counter
     if prev_sig is None:
         prev_sig = 0
-    last_sig = _export_tse_log(session, last, prev_sig)
+    last_sig = _export_tse_log(session, last, prev_sig, now)
     if p.last_tse_sig_counter is not None:
         last_sig = p.last_tse_sig_counter  # explicit override (scripts/manual export)
 

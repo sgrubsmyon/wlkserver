@@ -1151,6 +1151,19 @@ class TSEClient:
         return None
 
     @_locked
+    def get_transaction_counter(self):
+        """Last used TSE transaction number, or None when it cannot be read."""
+        if not self._ensure_open():
+            return None
+        counter = ctypes.c_uint32(0)
+        try:
+            if self.lib.se_getTransactionCounter(ctypes.byref(counter)) == 0:
+                return counter.value
+        except Exception:
+            pass
+        return None
+
+    @_locked
     def export_and_delete(self, **kwargs):
         """Export incrementally, then delete the exported data up to the counter.
 

@@ -214,7 +214,7 @@
 - [x] POST /tse/certificates - items 12
 - [x] GET /tse/transaction/verkauf/{beleg_nr} - items 12
 - [⏳] TSE C library (libse-api-c.so) wraps open/init/start/finish/export/delete via ctypes; untested without hardware (Phase 5)
-- [x] Automatic incremental TSE export in daily settlement - wired into POST /abrechnung/tag (step 3)
+- [x] Automatic incremental TSE export in daily settlement - wired into POST /abrechnung/tag (step 3); the export is written as `tse_export_<date>_Sig_from_<from>_to_<to>.tar` (or `_Tx_from_...` on the TX fallback) to `DSFINVK_EXPORT_DIR` like Java `exportTSELog()` (2026-12-18)
 - [x] Export endpoints now call tse_client.export_full/partial/export_and_delete (fallback to placeholder when no data/device) - step 2
 - [x] `export_and_delete` now calls se_deleteStoredDataUpTo (up to current signature counter) - items 9-11
 - [x] Export endpoints now call tse_client (fallback to placeholder) - done
@@ -313,7 +313,7 @@ Full analysis: `concepts/TSE_FAILURE_PATHWAYS.md`. The production TSE can only b
 
 ### Abrechnung Tag (`python/routers/abrechnung_tag.py`)
 - [x] Stornos/retouren handled via negative entries; entnahmen subtracted (step 5)
-- [x] Automatic incremental TSE export performed (best-effort) - step 3
+- [x] Automatic incremental TSE export performed (best-effort) - step 3; the tar is archived to `DSFINVK_EXPORT_DIR` (`tse_export_<date>_Sig_from_<from>_to_<to>.tar`, TX-number fallback `_Tx_from_...`, like Java `AbrechnungenTag.exportTSELog()`, 2026-12-18)
 - [x] `bar_brutto` aggregation matches Java: SUM(ges_preis) over non-EC sales per VAT rate, storno/retour included via negative values - done
 
 ### Auth / Transaction Attribution

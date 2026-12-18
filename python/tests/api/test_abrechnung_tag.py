@@ -378,6 +378,22 @@ def test_tse_export_falls_back_to_tx_number(client, session, monkeypatch):
     assert calls[1] == {"start_tx_number": 42}
 
 
+def test_settlement_archives_the_tse_export(client, session, monkeypatch, tmp_path):
+    from python.utils.tse_client import tse_client
+
+    monkeypatch.setenv("DSFINVK_EXPORT_DIR", str(tmp_path))
+    monkeypatch.setattr(tse_client, "get_signature_counter", lambda: 99)
+    monkeypatch.setattr(tse_client, "export_partial", lambda **kwargs: b"TSE-TAR")
+    a = _seed_artikel(session)
+    client.post("/verkauf/", json={
+        "verkauf_details": [{"artikel_id": a.artikel_id, "stueckzahl": 1}],
+    })
+    assert client.post("/abrechnung/tag/", json={}).status_code == 200
+
+    exports = list(tmp_path.glob("tse_export_*_Sig_from_1_to_99.tar"))
+    assert [path.read_bytes() for path in exports] == [b"TSE-TAR"]
+
+
 def test_settlement_accepts_explicit_signature_counter_override(client, session, monkeypatch):
     from python.utils.tse_client import tse_client
 
