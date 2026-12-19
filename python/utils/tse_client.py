@@ -723,6 +723,26 @@ class TSEClient:
         return None
 
     @_locked
+    def serial_number(self):
+        """First key serial number (hex) of the TSE, or None when unreadable."""
+        if not self._open():
+            return None
+        serials = ctypes.POINTER(ctypes.c_ubyte)()
+        serials_len = ctypes.c_uint32(0)
+        try:
+            if self.lib.se_exportSerialNumbers(
+                ctypes.byref(serials), ctypes.byref(serials_len)
+            ) != 0 or not serials:
+                return None
+            serial = _first_serial_number(bytes(serials[:serials_len.value]))
+            return serial.hex() if serial is not None else None
+        except Exception:
+            return None
+        finally:
+            if serials:
+                self.lib.se_free(serials)
+
+    @_locked
     def preflight(self):
         """Read-only report of what `initialize` would do (gap G10).
 
@@ -740,6 +760,7 @@ class TSEClient:
             "clock_error": _clock_error(),
             "pin_state": None,
             "life_cycle_state": None,
+            "serial_number": None,
             "already_set": [],
             "needs_confirm_stored_puks": [],
             "expected_writes": [],
@@ -753,6 +774,7 @@ class TSEClient:
             pass
         if not self._open():
             return {**result, "status": "failed: device not available"}
+        result["serial_number"] = self.serial_number()
         state = self.pin_state()
         lcs = self.life_cycle_state()
         result["pin_state"] = state

@@ -1,3 +1,4 @@
+import ctypes
 import json
 import threading
 import time
@@ -43,6 +44,30 @@ def test_first_serial_number_offset():
 
 def test_first_serial_number_rejects_other_encoding():
     assert _first_serial_number(bytes([0x30, 5, 0x04, 0x01, 1, 2, 3])) is None
+
+
+def test_serial_number_reads_the_first_key_serial(monkeypatch):
+    serial = bytes(range(32))
+    data = bytes([0x30, 0x24, 0x00, 0x00, 0x04, 0x20]) + serial
+
+    class FakeLib:
+        buffer = (ctypes.c_ubyte * len(data))(*data)
+
+        def se_exportSerialNumbers(self, out, length):
+            ctypes.cast(out, ctypes.POINTER(ctypes.POINTER(ctypes.c_ubyte)))[0] = ctypes.cast(
+                self.buffer, ctypes.POINTER(ctypes.c_ubyte)
+            )
+            length._obj.value = len(data)
+            return 0
+
+        def se_free(self, pointer):
+            pass
+
+    client = tse_module.tse_client
+    monkeypatch.setattr(client, "lib", FakeLib())
+    monkeypatch.setattr(client, "_open", lambda: True)
+
+    assert client.serial_number() == serial.hex()
 
 
 def test_tse_timestamps_are_utc_with_z():
@@ -350,6 +375,7 @@ def test_preflight_reports_expected_writes_without_writing(monkeypatch):
 
     assert result["pin_state"] == 0x0F
     assert result["life_cycle_state"] == tse_module.LCS_NOT_INITIALIZED
+    assert result["serial_number"] is None
     assert result["can_commission"] is True
     assert result["expected_writes"] == [
         "set Admin PUK", "set Admin PIN", "set TimeAdmin PUK", "set TimeAdmin PIN",
