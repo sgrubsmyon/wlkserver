@@ -496,6 +496,57 @@ def test_router_receipt_discount_one_line_per_vat_rate(session):
     ]
 
 
+def test_router_return_skips_pfand_and_receipt_discount(session):
+    """A Rückgabe (negative price) refunds the article only.
+
+    It must not add a Pfand line and must not shrink the receipt-discount base,
+    so the booked total matches the cart preview.
+    """
+    from python.routers.verkauf import create_verkauf as router_create_verkauf
+    from python.models import Pfand
+    from python.schemas import VerkaufCreate
+
+    mwst = _seed_mwst(session, mwst_satz=0.19)
+    lieferant = _seed_lieferant(session)
+    deposit_pg = Produktgruppe(produktgruppen_name="Pfand", mwst_id=mwst.mwst_id)
+    session.add(deposit_pg)
+    session.commit()
+    session.refresh(deposit_pg)
+    deposit = Artikel(artikel_nr="PFAND3", artikel_name="Pfand 0,25",
+                      produktgruppen_id=deposit_pg.produktgruppen_id,
+                      lieferant_id=lieferant.lieferant_id, vk_preis=0.25)
+    session.add(deposit)
+    session.commit()
+    session.refresh(deposit)
+    pfand = Pfand(artikel_id=deposit.artikel_id)
+    session.add(pfand)
+    session.commit()
+    session.refresh(pfand)
+    pg = Produktgruppe(produktgruppen_name="Getränk", mwst_id=mwst.mwst_id,
+                       pfand_id=pfand.pfand_id)
+    session.add(pg)
+    session.commit()
+    session.refresh(pg)
+    drink = Artikel(artikel_nr="T1", artikel_name="Testgetränk",
+                    produktgruppen_id=pg.produktgruppen_id,
+                    lieferant_id=lieferant.lieferant_id, vk_preis=2.0)
+    session.add(drink)
+    session.commit()
+    session.refresh(drink)
+    _seed_artikel(session, artikel_nr="RABATT2", vk_preis=None)
+
+    payload = VerkaufCreate(
+        beleg_rabatt_relativ=0.10,
+        verkauf_details=[
+            {"artikel_id": drink.artikel_id, "stueckzahl": 1},
+            {"artikel_id": drink.artikel_id, "stueckzahl": 1, "ges_preis": -2.0},
+        ],
+    )
+    result = router_create_verkauf(payload, session, None)
+    rows = sorted(result["verkauf_details"], key=lambda d: d.vd_id)
+    assert [r.ges_preis for r in rows] == [2.0, 0.25, -2.0, -0.2]
+
+
 def test_router_redeems_voucher_as_sale_position(session):
     from python.routers.verkauf import create_verkauf as router_create_verkauf
     from python.models import Gutschein

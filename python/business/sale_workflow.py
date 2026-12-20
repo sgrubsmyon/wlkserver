@@ -447,9 +447,13 @@ def expand_details(session, details):
 
         article_rows.append((line, mwst_satz, has_discount))
 
+        # A price-negated return (Rückgabe) refunds the article only; its deposit
+        # comes back through the Leergut mode, so no Pfand line is added here.
+        is_return = explicit is not None and total < 0
         pfand = artikel.produktgruppe.pfand if artikel is not None and artikel.produktgruppe else None
         pfand_artikel = pfand.artikel if pfand is not None else None
-        if stueckzahl and pfand_artikel is not None and pfand_artikel.vk_preis is not None:
+        if (stueckzahl and not is_return
+                and pfand_artikel is not None and pfand_artikel.vk_preis is not None):
             rows.append(VerkaufDetails(
                 position=next_position(rows),
                 stueckzahl=stueckzahl,
@@ -468,12 +472,16 @@ def receipt_discount_rows(session, article_rows, factor: Decimal) -> list[Verkau
 
     Articles that already carry a discount and voucher purchases are skipped:
     buying a voucher is a value transfer, not a sale that can be discounted.
+    Returns (negative lines) are refunds, not discounted sales, so they do not
+    shrink the base either.
     """
     rows: list[VerkaufDetails] = []
     sums: dict[float, Decimal] = {}
     for line, mwst_satz, has_discount in article_rows:
         artikel = session.get(Artikel, line.artikel_id) if line.artikel_id is not None else None
-        if has_discount or (artikel is not None and artikel.artikel_nr == "GUTSCHEIN"):
+        if has_discount or (line.ges_preis or 0) <= 0:
+            continue
+        if artikel is not None and artikel.artikel_nr == "GUTSCHEIN":
             continue
         sums[mwst_satz] = sums.get(mwst_satz, Decimal("0")) + Decimal(str(line.ges_preis))
     rabatt_artikel = _special_artikel(session, "beleg_rabatt")
