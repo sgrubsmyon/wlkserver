@@ -247,6 +247,10 @@ class VerkaufDetailsCreate(VerkaufDetailsBase):
     # article price times the quantity. Negative totals are returns (Leergut,
     # Rückgabe), which carry a negative price like Java's cashier rows.
     ges_preis: float | None = None
+    # Voucher number the cashier wrote on the paper voucher (a `GUTSCHEIN`
+    # position). Only a claim: booking fails if it is no longer the next free
+    # number, so a number can never be written on paper twice.
+    gutschein_nr: int | None = None
 
 
 class KassenstandPublic(SQLModel):
@@ -606,6 +610,8 @@ class WarenkorbPosition(SQLModel):
     rabatt_absolut: float | None = None
     # True if this row already carries a discount (receipt discounts skip it).
     hat_rabatt: bool = False
+    # Voucher number shown for a `GUTSCHEIN` row; passed back as the claim.
+    gutschein_nr: int | None = None
 
 
 class WarenkorbHinzufuegen(SQLModel):
@@ -613,6 +619,9 @@ class WarenkorbHinzufuegen(SQLModel):
     stueckzahl: int = Field(default=1, gt=0)
     preis: float | None = Field(default=None, ge=0)
     ref: str | None = None
+    # Vouchers already in the cart, so a second `GUTSCHEIN` row shows the
+    # following number instead of the same one.
+    gutschein_offset: int = Field(default=0, ge=0)
 
 
 class WarenkorbLeergut(SQLModel):

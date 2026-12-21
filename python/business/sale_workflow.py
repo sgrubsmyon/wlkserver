@@ -696,6 +696,15 @@ def create_sale(session: Session, payload, user_id=None, terminal_id=None):
     # Expand auxiliary lines (Pfand, discounts, price adjustment, voucher
     # redemption, Anzahlung) and validate before writing anything.
     prepared = build_sale_details(session, payload)
+    # Voucher numbers the carts showed to the cashier, in position order. They
+    # are only claims: the number is assigned below, and a claim that is no
+    # longer free fails the booking so no number reaches paper twice.
+    claims = []
+    for detail in getattr(payload, "verkauf_details", None) or []:
+        artikel = session.get(Artikel, detail.artikel_id) if detail.artikel_id else None
+        if (getattr(detail, "gutschein_nr", None) is not None and artikel is not None
+                and artikel.artikel_nr == "GUTSCHEIN"):
+            claims.append(detail.gutschein_nr)
     anzahlung = apply_anzahlung(session, payload, prepared)
     total = sum((Decimal(str(d.ges_preis or 0)) for d in prepared), Decimal("0"))
     if (
@@ -770,11 +779,22 @@ def create_sale(session: Session, payload, user_id=None, terminal_id=None):
             if creates_voucher or voucher is not None:
                 locks.enter_context(VOUCHER_LOCK)
             if creates_voucher:
-                next_nr = next_gutschein_nr(session, lock=False)
                 for d, art in detail_artikel:
                     if art is not None and art.artikel_nr == "GUTSCHEIN":
+                        # One number per voucher, so the counter stays ahead even
+                        # when a sale creates several.
+                        nr = next_gutschein_nr(session, lock=False)
+                        claimed = claims.pop(0) if claims else None
+                        if claimed is not None and claimed != nr:
+                            raise DomainError(
+                                detail=(
+                                    f"Gutscheinnummer {claimed} wurde inzwischen "
+                                    f"vergeben (nächste freie Nummer ist {nr}). "
+                                    "Bitte den Kassiervorgang neu beginnen."
+                                )
+                            )
                         g = Gutschein(
-                            gutschein_nr=next_nr,
+                            gutschein_nr=nr,
                             datum=new_v.verkaufsdatum,
                             gutschein_in_vd_id=d.vd_id,
                             einloesung_in_vd_id=None,
@@ -782,7 +802,6 @@ def create_sale(session: Session, payload, user_id=None, terminal_id=None):
                         )
                         g.gutschein_id = None
                         session.add(g)
-                        next_nr += 1
                 session.flush()
             if voucher is not None:
                 redeem_voucher(

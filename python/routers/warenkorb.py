@@ -49,15 +49,17 @@ SPECIAL_KINDS = {
 
 
 def _position(session: SessionDep, detail, ref, parent_ref=None, kind="artikel",
-              rabatt_absolut=None, hat_rabatt=False) -> WarenkorbPosition:
+              rabatt_absolut=None, hat_rabatt=False, gutschein_offset=0) -> WarenkorbPosition:
     """Build the response row for one cart detail row."""
     artikel = session.get(Artikel, detail.artikel_id) if detail.artikel_id else None
     stueckzahl = detail.stueckzahl or 1
     artikel_name = artikel.artikel_name if artikel is not None else ""
+    gutschein_nr = None
     if artikel is not None and artikel.artikel_nr == SPECIAL_ARTIKEL["gutschein"]:
-        # The number is only assigned when the sale is booked (see
-        # `create_sale`); this is the one the cashier writes on the voucher.
-        artikel_name = f"Gutschein Nr. {peek_gutschein_nr(session)}"
+        # The number is only assigned when the sale is booked (see `create_sale`);
+        # this is the one the cashier writes on the paper voucher.
+        gutschein_nr = peek_gutschein_nr(session) + gutschein_offset
+        artikel_name = f"Gutschein Nr. {gutschein_nr}"
     row_kind = SPECIAL_KINDS.get(artikel.artikel_nr, kind) if artikel else kind
     lieferant = artikel.lieferant if artikel is not None else None
     aktion = None
@@ -84,17 +86,18 @@ def _position(session: SessionDep, detail, ref, parent_ref=None, kind="artikel",
         aktionsname=aktion.aktionsname if aktion is not None else None,
         rabatt_absolut=rabatt_absolut,
         hat_rabatt=hat_rabatt,
+        gutschein_nr=gutschein_nr,
     )
 
 
-def _expand_one(session, artikel_id, stueckzahl, preis, ref):
+def _expand_one(session, artikel_id, stueckzahl, preis, ref, gutschein_offset=0):
     """Expand one article into its cart rows, including Pfand and Rabatt."""
     detail = VerkaufDetailsCreate(
         artikel_id=artikel_id, stueckzahl=stueckzahl, ges_preis=preis)
     rows, _ = expand_details(session, [detail])
     if not rows:
         raise DomainError(detail="Artikel could not be added")
-    positions = [_position(session, rows[0], ref)]
+    positions = [_position(session, rows[0], ref, gutschein_offset=gutschein_offset)]
     pfand_ids = {
         artikel.produktgruppe.pfand.artikel_id
         for artikel in [session.get(Artikel, artikel_id)]
@@ -120,7 +123,10 @@ def hinzufuegen(payload: WarenkorbHinzufuegen, session: SessionDep):
     if artikel is None:
         raise DomainError(detail="Artikel not found")
     ref = payload.ref or f"artikel-{uuid4().hex}"
-    return _expand_one(session, payload.artikel_id, payload.stueckzahl, payload.preis, ref)
+    return _expand_one(
+        session, payload.artikel_id, payload.stueckzahl, payload.preis, ref,
+        gutschein_offset=payload.gutschein_offset,
+    )
 
 
 @router.post("/leergut", response_model=list[WarenkorbPosition])

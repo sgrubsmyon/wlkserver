@@ -127,6 +127,55 @@ def test_workflow_ec_sale_does_not_touch_cash(client, session):
     assert float(tag["mwst"][0]["bar_brutto"]) == 0.0
 
 
+def test_voucher_number_taken_by_another_register_fails(client, session):
+    """Two carts show the same free number; only the first one may book it."""
+    gutschein_artikel = _seed_artikel(session, artikel_nr="GUTSCHEIN", vk_preis=10.0)
+
+    def preview():
+        return client.post("/warenkorb/hinzufuegen", json={
+            "artikel_id": gutschein_artikel.artikel_id, "stueckzahl": 1}).json()[0]
+
+    def book(claim):
+        return client.post("/verkauf/", json={"verkauf_details": [{
+            "artikel_id": gutschein_artikel.artikel_id,
+            "stueckzahl": 1,
+            "gutschein_nr": claim,
+        }]})
+
+    first, second = preview(), preview()
+    assert first["gutschein_nr"] == second["gutschein_nr"] == 200
+
+    assert book(first["gutschein_nr"]).status_code == 200
+    r = book(second["gutschein_nr"])
+    assert r.status_code == 400
+    assert "200" in r.json()["detail"]
+
+    # only one voucher exists and the rejected claim freed nothing
+    assert [g["gutschein_nr"] for g in client.get("/gutschein/").json()] == [200]
+    assert preview()["artikel_name"] == "Gutschein Nr. 201"
+
+
+def test_two_vouchers_in_one_sale_get_consecutive_numbers(client, session):
+    gutschein_artikel = _seed_artikel(session, artikel_nr="GUTSCHEIN", vk_preis=10.0)
+    position = {"artikel_id": gutschein_artikel.artikel_id, "stueckzahl": 1}
+
+    # the second cart row shows the following number
+    rows = client.post("/warenkorb/hinzufuegen", json={
+        **position, "gutschein_offset": 1}).json()
+    assert rows[0]["artikel_name"] == "Gutschein Nr. 201"
+
+    r = client.post("/verkauf/", json={"verkauf_details": [
+        {**position, "gutschein_nr": 200}, {**position, "gutschein_nr": 201},
+    ]})
+    assert r.status_code == 200
+    nrs = [d["gutschein_nr"] for d in
+           client.get(f"/verkauf/{r.json()['beleg_nr']}").json()["verkauf_details"]]
+    assert sorted(nrs) == [200, 201]
+    # both numbers are consumed, so the next voucher gets 202
+    assert client.post("/warenkorb/hinzufuegen", json=position).json()[0][
+        "gutschein_nr"] == 202
+
+
 # ------------------------------------------------------- cross-entity links
 
 def test_storno_reverses_voucher_installment_and_cash(client, session):
