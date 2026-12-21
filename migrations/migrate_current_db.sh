@@ -48,3 +48,8 @@ echo "***"
 echo "*** MIGRATION 09: ARTIKEL KOMMENTARE ***"
 echo "***"
 $SCRIPT_DIR/09_artikel_kommentare/migrate.sh
+echo ""
+echo "***"
+echo "*** MIGRATION 10: TERMINAL VARIABLEN ***"
+echo "***"
+$SCRIPT_DIR/10_terminal/migrate.sh
