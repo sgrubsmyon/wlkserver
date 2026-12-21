@@ -10,6 +10,7 @@ from typing import Any, Mapping, Optional
 from .errors import DomainError, NotFoundError
 from sqlmodel import Session, select
 from sqlalchemy import and_, func, or_
+from sqlalchemy.orm import aliased
 
 from ..models import (
     Artikel,
@@ -248,7 +249,7 @@ def process_payment(total, ec_zahlung=False, kunde_gibt=None):
 def last_settlement(session: Session):
     """Most recent Tagesabschluss row, or None when the day is still open."""
     from ..models import AbrechnungTag
-    return session.exec(select(AbrechnungTag).order_by(AbrechnungTag.id.desc())).first()
+    return session.exec(select(AbrechnungTag).order_by(AbrechnungTag.id.desc()).limit(1)).first()
 
 
 def open_period_range(session: Session):
@@ -371,23 +372,27 @@ def cash_withdrawals(
     Entnahme (`entnahme = FALSE`), so it never counts.
     `bis_kassenstand_id` limits it to a closed settlement's own balance entry, so
     the Abrechnungen page can show the Entnahmen of that period.
+
+    Only the Entnahme rows are fetched; the balance before each one comes from a
+    correlated subquery (loading the whole ledger per settlement took seconds).
     """
-    current_balance = float(get_current_balance(session))
-    total = 0.0
-    previous = None
-    for ks in session.exec(select(Kassenstand).order_by(Kassenstand.kassenstand_id)).all():
-        if ks.kassenstand_id is None or (
-            last_kassenstand_id is not None and ks.kassenstand_id <= last_kassenstand_id
-        ):
-            previous = ks.neuer_kassenstand
-            continue
-        if bis_kassenstand_id is not None and ks.kassenstand_id > bis_kassenstand_id:
-            break
-        if ks.entnahme:
-            base = previous if previous is not None else current_balance
-            total += ks.neuer_kassenstand - base
-        previous = ks.neuer_kassenstand
-    return total
+    eintrag = aliased(Kassenstand)
+    davor = aliased(Kassenstand)
+    basis = (
+        select(davor.neuer_kassenstand)
+        .where(davor.kassenstand_id < eintrag.kassenstand_id)
+        .order_by(davor.kassenstand_id.desc())
+        .limit(1)
+        .scalar_subquery()
+    )
+    selection = select(
+        func.sum(eintrag.neuer_kassenstand - func.coalesce(basis, float(get_current_balance(session))))
+    ).where(eintrag.entnahme.is_(True))
+    if last_kassenstand_id is not None:
+        selection = selection.where(eintrag.kassenstand_id > last_kassenstand_id)
+    if bis_kassenstand_id is not None:
+        selection = selection.where(eintrag.kassenstand_id <= bis_kassenstand_id)
+    return float(session.exec(selection).one() or 0)
 
 
 def end_of_day_procedure(session: Session) -> dict:

@@ -10,7 +10,7 @@ from ..models import Gutschein, Kassenstand, Verkauf
 
 def latest_kassenstand(session: Session, for_update: bool = False) -> Kassenstand | None:
     """The current ledger entry (`FOR UPDATE` when a balance is about to change)."""
-    selection = select(Kassenstand).order_by(Kassenstand.kassenstand_id.desc())
+    selection = select(Kassenstand).order_by(Kassenstand.kassenstand_id.desc()).limit(1)
     if for_update:
         selection = selection.with_for_update()
     return session.exec(selection).first()

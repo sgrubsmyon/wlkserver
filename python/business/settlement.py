@@ -48,7 +48,7 @@ logger = logging.getLogger(__name__)
 
 def last_settlement(session: Session) -> AbrechnungTag | None:
     """Most recent Tagesabschluss row, or None when nothing was settled yet."""
-    return session.exec(select(AbrechnungTag).order_by(AbrechnungTag.id.desc())).first()
+    return session.exec(select(AbrechnungTag).order_by(AbrechnungTag.id.desc()).limit(1)).first()
 
 
 _SETTLEMENTS = {
@@ -122,6 +122,7 @@ def settlement_uebersicht(
                 select(AbrechnungTag)
                 .where(AbrechnungTag.id < row.id)
                 .order_by(AbrechnungTag.id.desc())
+                .limit(1)
             ).first()
             obj["entnahmen"] = round(
                 cash_withdrawals(
@@ -180,6 +181,7 @@ def _count_protocols(session: Session, settlement: AbrechnungTag) -> list[dict]:
                 Kassenstand.kommentar == "Tagesabschluss",
             )
             .order_by(Kassenstand.kassenstand_id)
+            .limit(1)
         ).first()
     neuer = _amount(later.neuer_kassenstand) if later is not None else None
 

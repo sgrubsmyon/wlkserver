@@ -10,6 +10,7 @@ from typing import Annotated, List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from sqlmodel import func, or_, select
+from sqlalchemy.orm import selectinload
 
 from ..models import (
     AbrechnungTag,
@@ -100,8 +101,14 @@ def read_verkauf_uebersicht(
     verkaeufe = session.exec(
         selection.order_by(Verkauf.verkaufsdatum.desc(), Verkauf.beleg_nr.desc())
         .limit(limit)
+        # Two extra queries instead of one per receipt (500 rows take seconds).
+        .options(
+            selectinload(Verkauf.verkauf_details),
+            selectinload(Verkauf.verkauf_mwst),
+        )
     ).all()
 
+    benutzer = {}
     result = []
     for verkauf in verkaeufe:
         details = verkauf.verkauf_details or []
@@ -109,7 +116,11 @@ def read_verkauf_uebersicht(
             round(float(row.mwst_satz), 4): float(row.mwst_betrag)
             for row in (verkauf.verkauf_mwst or [])
         }
-        user = session.get(User, verkauf.user_id) if verkauf.user_id is not None else None
+        if verkauf.user_id not in benutzer:
+            benutzer[verkauf.user_id] = (
+                session.get(User, verkauf.user_id) if verkauf.user_id is not None else None
+            )
+        user = benutzer[verkauf.user_id]
         result.append({
             "beleg_nr": verkauf.beleg_nr,
             "verkaufsdatum": verkauf.verkaufsdatum,
