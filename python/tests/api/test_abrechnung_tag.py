@@ -96,7 +96,8 @@ def test_list_includes_count_protocol(client, session):
     })
     assert r.status_code == 200
 
-    proto = client.get("/abrechnung/tag/").json()[0]["zaehlprotokolle"][0]
+    eintrag = client.get("/abrechnung/tag/").json()[0]
+    proto = eintrag["zaehlprotokolle"][0]
     assert proto["kommentar"] == "Kasse stimmt"
     assert proto["aktiv"] is True
     assert proto["details"] == [{"einheit": 5.0, "anzahl": 1}, {"einheit": 10.0, "anzahl": 2}]
@@ -105,6 +106,8 @@ def test_list_includes_count_protocol(client, session):
     assert proto["differenz"] == 15.0
     # no later manual "Tagesabschluss" booking exists in the web flow yet
     assert proto["tageseinnahmen"] is None
+    assert eintrag["mwst"][0]["storno"] == 0.0
+    assert eintrag["mwst"][0]["retouren"] == 0.0
 
 
 def test_preview_before_and_after_settlement(client, session):
@@ -172,6 +175,9 @@ def test_preview_counts_storno_and_retoure(client, session):
     assert body["storno_summe"] == 20.0
     # sale + storno net to zero cash, plus the -5.00 return
     assert body["mwst"][0]["bar_brutto"] == -5.0
+    # per VAT rate: cancelled original 20.00 plus the 5.00 return, like the Java POS
+    assert body["mwst"][0]["storno"] == 20.0
+    assert body["mwst"][0]["retouren"] == -5.0
 
 
 def test_preview_subtracts_entnahmen(client):

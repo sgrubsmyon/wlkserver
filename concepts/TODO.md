@@ -156,6 +156,7 @@
 - [x] GET /abrechnung/tag returns the booking user's `username` for the Abrechnungen table (2026-12-04)
 - [x] Automatic incremental TSE export (best-effort) wired into POST /abrechnung/tag - step 3
 - [x] Stornos/retouren handled in mwst + bar aggregation; entnahmen subtracted from closing balance (step 5)
+- [x] `GET /abrechnung/{tag,monat,jahr}/` adds storno (cancelled original receipts, positive) and retouren (returned article value, negative like the receipt) per VAT rate to each `mwst` row; the client shows them as "Storno (x% MwSt)" / "Retouren (x% MwSt)" rows, blue when not zero
 - [x] Full Java aggregation parity (storno/retouren reporting in abrechnung response) - items 5-8
 - [x] kassenstand entry validation during Tagesabschluss (provided `kassenstand_id` must exist)
 - [x] TSE status row written by `POST /abrechnung/tag`

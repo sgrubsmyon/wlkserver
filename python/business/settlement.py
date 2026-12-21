@@ -33,7 +33,7 @@ from ..config import dsfinvk_export_dir, dsfinvk_z_kasse_id, tse_id, training_mo
 from ..repositories import latest_kassenstand
 from ..utils.pagination import paginate
 from ..utils.times import local
-from .cash_register import aggregate_period, open_period_range
+from .cash_register import aggregate_period, open_period_range, storno_retouren_by_rate
 from .count_protocol import insert_count_protocol
 from .errors import DomainError
 from .vat_calculator import get_all_current_mwst_values_by_id
@@ -95,12 +95,17 @@ def settlement_uebersicht(
         vat_rows = session.exec(
             select(vat_model).where(vat_model.id == row.id).order_by(vat_model.mwst_satz)
         ).all()
+        storno_retouren = storno_retouren_by_rate(session, *_receipt_range(session, kind, row))
         obj["mwst"] = [
             {
                 "mwst_satz": float(v.mwst_satz),
                 "mwst_netto": float(v.mwst_netto),
                 "mwst_betrag": float(v.mwst_betrag),
                 "bar_brutto": float(v.bar_brutto),
+                "storno": round(storno_retouren.get(float(v.mwst_satz), {}).get("storno", 0.0), 2),
+                "retouren": round(
+                    storno_retouren.get(float(v.mwst_satz), {}).get("retouren", 0.0), 2
+                ),
             }
             for v in vat_rows
         ]
@@ -110,6 +115,21 @@ def settlement_uebersicht(
             obj["zaehlprotokolle"] = _count_protocols(session, row)
         result.append(obj)
     return result
+
+
+def _receipt_range(session: Session, kind: str, row) -> tuple[int, int]:
+    """Receipt-number range a settlement covers (month/year: their daily settlements)."""
+    if kind == "tag":
+        return row.beleg_nr_von, row.beleg_nr_bis
+    tags = session.exec(
+        select(AbrechnungTag).where(
+            AbrechnungTag.id >= row.abrechnung_tag_id_von,
+            AbrechnungTag.id <= row.abrechnung_tag_id_bis,
+        )
+    ).all()
+    if not tags:
+        return 0, 0
+    return min(t.beleg_nr_von for t in tags), max(t.beleg_nr_bis for t in tags)
 
 
 def _amount(value) -> Decimal:

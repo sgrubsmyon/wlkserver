@@ -9,10 +9,14 @@ from typing import Any, Mapping, Optional
 
 from .errors import DomainError, NotFoundError
 from sqlmodel import Session, select
+from sqlalchemy import and_, func, or_
 
 from ..models import (
+    Artikel,
     Kassenstand,
     Verkauf,
+    VerkaufDetails,
+    VerkaufMwst,
 )
 from ..repositories import latest_kassenstand, open_receipt_range, sales_between
 from .. import config
@@ -30,6 +34,10 @@ NOTE_DENOMINATIONS = (
     Decimal("50.00"), Decimal("100.00"), Decimal("200.00"),
 )
 SMALLEST_NOTE = NOTE_DENOMINATIONS[0]
+
+# Internal product groups (Intern, Rabatt*, Gutschein, Pfand) never count as
+# retouren; Java `prepareStmtRetouren` excludes (1, 6, 7, 8).
+INTERN_PRODUKTGRUPPEN = (1, 2, 3, 4, 5, 6, 7, 8)
 
 # Balance updates are read-modify-write; serialize them in this process and lock
 # the balance row on databases that support SELECT ... FOR UPDATE (MariaDB).
@@ -297,6 +305,59 @@ def aggregate_period(session: Session, von: int, bis: int) -> dict:
     }
 
 
+def storno_retouren_by_rate(session: Session, von: int, bis: int) -> dict[float, dict[str, float]]:
+    """Cancelled receipts and returned articles per VAT rate.
+
+    Mirrors the Java `prepareStmtStornos`/`prepareStmtRetouren` queries: "Storno"
+    is the VAT amount of the cancelled original receipts of the range (positive),
+    "Retouren" the value (VK price) of the articles taken back via "Rückgabe"
+    (negative, like the receipt). A return is a line for a real article with a
+    negative quantity (Java POS) or a negative total (API); internal articles
+    (Rabatt, Gutschein, Pfand, ...) do not count.
+    """
+    werte: dict[float, dict[str, float]] = {}
+
+    def eintrag(satz) -> dict[str, float]:
+        return werte.setdefault(float(satz), {"storno": 0.0, "retouren": 0.0})
+
+    storniert = select(Verkauf.storno_von).where(Verkauf.storno_von.is_not(None))
+    for satz, summe in session.exec(
+        select(
+            VerkaufMwst.mwst_satz,
+            func.sum(VerkaufMwst.mwst_netto + VerkaufMwst.mwst_betrag),
+        )
+        .where(
+            VerkaufMwst.beleg_nr.in_(storniert),
+            VerkaufMwst.beleg_nr >= von,
+            VerkaufMwst.beleg_nr <= bis,
+        )
+        .group_by(VerkaufMwst.mwst_satz)
+    ).all():
+        eintrag(satz)["storno"] = float(summe or 0)
+
+    for satz, summe in session.exec(
+        select(VerkaufDetails.mwst_satz, func.sum(VerkaufDetails.ges_preis))
+        .join(Verkauf, Verkauf.beleg_nr == VerkaufDetails.beleg_nr)
+        .outerjoin(Artikel, Artikel.artikel_id == VerkaufDetails.artikel_id)
+        .where(
+            Verkauf.beleg_nr >= von,
+            Verkauf.beleg_nr <= bis,
+            Verkauf.storno_von.is_(None),
+            or_(
+                VerkaufDetails.stueckzahl < 0,
+                and_(VerkaufDetails.ges_preis < 0, VerkaufDetails.position.is_not(None)),
+            ),
+            or_(
+                Artikel.produktgruppen_id.is_(None),
+                Artikel.produktgruppen_id.notin_(INTERN_PRODUKTGRUPPEN),
+            ),
+        )
+        .group_by(VerkaufDetails.mwst_satz)
+    ).all():
+        eintrag(satz)["retouren"] = float(summe or 0)
+    return werte
+
+
 def cash_withdrawals(session: Session, last_kassenstand_id: int | None = None) -> float:
     """Sum of Entnahmen since the previous settlement (neuer = previous - amount)."""
     current_balance = float(get_current_balance(session))
@@ -346,6 +407,7 @@ def end_of_day_procedure(session: Session) -> dict:
 
     von, bis = period
     agg = aggregate_period(session, von, bis)
+    storno_retouren = storno_retouren_by_rate(session, von, bis)
     return {
         "open": True,
         "beleg_nr_von": von,
@@ -362,6 +424,8 @@ def end_of_day_procedure(session: Session) -> dict:
                 "mwst_netto": round(values["netto"], 2),
                 "mwst_betrag": round(values["betrag"], 2),
                 "bar_brutto": round(values["bar"], 2),
+                "storno": round(storno_retouren.get(satz, {}).get("storno", 0.0), 2),
+                "retouren": round(storno_retouren.get(satz, {}).get("retouren", 0.0), 2),
             }
             for satz, values in sorted(agg["mwst_map"].items())
         ],
