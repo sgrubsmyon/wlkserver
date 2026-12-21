@@ -358,8 +358,20 @@ def storno_retouren_by_rate(session: Session, von: int, bis: int) -> dict[float,
     return werte
 
 
-def cash_withdrawals(session: Session, last_kassenstand_id: int | None = None) -> float:
-    """Sum of Entnahmen since the previous settlement (neuer = previous - amount)."""
+def cash_withdrawals(
+    session: Session,
+    last_kassenstand_id: int | None = None,
+    bis_kassenstand_id: int | None = None,
+) -> float:
+    """Sum of Entnahmen since the previous settlement, reported negative.
+
+    Like the Java POS (`prepareStmtEntnahmen`): each withdrawal is
+    `neuer_kassenstand` minus the balance before it, summed into a negative
+    amount (the drawer got smaller). The closing "Tagesabschluss" reset is no
+    Entnahme (`entnahme = FALSE`), so it never counts.
+    `bis_kassenstand_id` limits it to a closed settlement's own balance entry, so
+    the Abrechnungen page can show the Entnahmen of that period.
+    """
     current_balance = float(get_current_balance(session))
     total = 0.0
     previous = None
@@ -369,9 +381,11 @@ def cash_withdrawals(session: Session, last_kassenstand_id: int | None = None) -
         ):
             previous = ks.neuer_kassenstand
             continue
+        if bis_kassenstand_id is not None and ks.kassenstand_id > bis_kassenstand_id:
+            break
         if ks.entnahme:
             base = previous if previous is not None else current_balance
-            total += (base - ks.neuer_kassenstand)
+            total += ks.neuer_kassenstand - base
         previous = ks.neuer_kassenstand
     return total
 

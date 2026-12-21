@@ -33,7 +33,12 @@ from ..config import dsfinvk_export_dir, dsfinvk_z_kasse_id, tse_id, training_mo
 from ..repositories import latest_kassenstand
 from ..utils.pagination import paginate
 from ..utils.times import local
-from .cash_register import aggregate_period, open_period_range, storno_retouren_by_rate
+from .cash_register import (
+    aggregate_period,
+    cash_withdrawals,
+    open_period_range,
+    storno_retouren_by_rate,
+)
 from .count_protocol import insert_count_protocol
 from .errors import DomainError
 from .vat_calculator import get_all_current_mwst_values_by_id
@@ -113,6 +118,19 @@ def settlement_uebersicht(
             user = session.get(User, row.user_id) if row.user_id is not None else None
             obj["username"] = user.username if user is not None else None
             obj["zaehlprotokolle"] = _count_protocols(session, row)
+            vorher = session.exec(
+                select(AbrechnungTag)
+                .where(AbrechnungTag.id < row.id)
+                .order_by(AbrechnungTag.id.desc())
+            ).first()
+            obj["entnahmen"] = round(
+                cash_withdrawals(
+                    session,
+                    vorher.kassenstand_id if vorher is not None else None,
+                    row.kassenstand_id,
+                ),
+                2,
+            )
         result.append(obj)
     return result
 

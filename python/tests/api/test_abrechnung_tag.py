@@ -187,9 +187,15 @@ def test_preview_subtracts_entnahmen(client):
 
     body = client.get("/abrechnung/tag/vorschau").json()
     assert body["current_balance"] == 7.0
-    # Entnahmen are reported for the day sheet; the ledger balance already includes them
-    assert body["entnahmen"] == 3.0
+    # Entnahmen are reported for the day sheet; the ledger balance already includes
+    # them. Negative like the Java POS (the drawer got smaller)
+    assert body["entnahmen"] == -3.0
     assert body["expected_balance"] == 7.0
+
+    # the closed settlement's column reports the same Entnahmen
+    client.post("/verkauf/", json={})
+    assert client.post("/abrechnung/tag/", json={}).status_code == 200
+    assert client.get("/abrechnung/tag/").json()[0]["entnahmen"] == -3.0
 
 
 def test_explicit_settlement_range(client):
