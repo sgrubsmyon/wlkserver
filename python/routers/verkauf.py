@@ -9,7 +9,7 @@ from datetime import datetime
 from typing import Annotated, List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
-from sqlmodel import func, select
+from sqlmodel import func, or_, select
 
 from ..models import (
     AbrechnungTag,
@@ -138,13 +138,22 @@ def read_single_verkauf(
         raise HTTPException(status_code=404, detail="Verkauf not found")
     result = verkauf_public(v, include_details=include_details, include_mwst=include_mwst)
     if include_details:
-        # The redemption row stores no number itself; resolve it via the voucher.
+        # The positions store no number themselves: a purchase is linked via
+        # `gutschein_in_vd_id`, a redemption via `einloesung_in_vd_id`.
         details = result["verkauf_details"]
         vd_ids = [detail.vd_id for detail in details]
         vouchers = session.exec(
-            select(Gutschein).where(Gutschein.einloesung_in_vd_id.in_(vd_ids))
+            select(Gutschein).where(or_(
+                Gutschein.gutschein_in_vd_id.in_(vd_ids),
+                Gutschein.einloesung_in_vd_id.in_(vd_ids),
+            ))
         ).all()
-        by_vd = {voucher.einloesung_in_vd_id: voucher.gutschein_nr for voucher in vouchers}
+        by_vd = {}
+        for voucher in vouchers:
+            if voucher.gutschein_in_vd_id in vd_ids:
+                by_vd[voucher.gutschein_in_vd_id] = voucher.gutschein_nr
+            if voucher.einloesung_in_vd_id in vd_ids:
+                by_vd[voucher.einloesung_in_vd_id] = voucher.gutschein_nr
         for detail in details:
             detail.gutschein_nr = by_vd.get(detail.vd_id)
     return result

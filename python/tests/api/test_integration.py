@@ -132,11 +132,30 @@ def test_workflow_ec_sale_does_not_touch_cash(client, session):
 def test_storno_reverses_voucher_installment_and_cash(client, session):
     gutschein_artikel = _seed_artikel(session, artikel_nr="GUTSCHEIN", vk_preis=10.0)
 
+    # The cart already names the number the cashier writes on the paper voucher;
+    # previewing it twice must not consume it (only booking assigns it).
+    def cart_name():
+        rows = client.post("/warenkorb/hinzufuegen", json={
+            "artikel_id": gutschein_artikel.artikel_id, "stueckzahl": 1}).json()
+        return rows[0]["artikel_name"]
+
+    preview_name = cart_name()
+    assert preview_name == "Gutschein Nr. 200"
+    assert cart_name() == preview_name
+
     r = client.post("/verkauf/", json={
         "verkauf_details": [{"artikel_id": gutschein_artikel.artikel_id, "stueckzahl": 1}],
     })
     assert r.status_code == 200
     nr = r.json()["beleg_nr"]
+
+    # the booked position carries the number that was shown in the cart
+    position = next(
+        d for d in client.get(f"/verkauf/{nr}").json()["verkauf_details"]
+        if d["artikel_id"] == gutschein_artikel.artikel_id
+    )
+    assert position["gutschein_nr"] == 200
+    assert cart_name() == "Gutschein Nr. 201"
 
     # selling a GUTSCHEIN article creates a voucher with the sale value
     gutscheine = client.get("/gutschein/").json()

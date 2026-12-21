@@ -17,6 +17,8 @@ from ..business.sale_workflow import (
     receipt_discount_rows,
     calculate_mwst_summary,
 )
+from ..business.special_artikel import SPECIAL_ARTIKEL
+from ..business.voucher_logic import peek_gutschein_nr
 from ..models import Artikel, Rabattaktion, VerkaufDetails
 from ..schemas import (
     VerkaufDetailsCreate,
@@ -51,6 +53,11 @@ def _position(session: SessionDep, detail, ref, parent_ref=None, kind="artikel",
     """Build the response row for one cart detail row."""
     artikel = session.get(Artikel, detail.artikel_id) if detail.artikel_id else None
     stueckzahl = detail.stueckzahl or 1
+    artikel_name = artikel.artikel_name if artikel is not None else ""
+    if artikel is not None and artikel.artikel_nr == SPECIAL_ARTIKEL["gutschein"]:
+        # The number is only assigned when the sale is booked (see
+        # `create_sale`); this is the one the cashier writes on the voucher.
+        artikel_name = f"Gutschein Nr. {peek_gutschein_nr(session)}"
     row_kind = SPECIAL_KINDS.get(artikel.artikel_nr, kind) if artikel else kind
     lieferant = artikel.lieferant if artikel is not None else None
     aktion = None
@@ -63,7 +70,7 @@ def _position(session: SessionDep, detail, ref, parent_ref=None, kind="artikel",
         parent_ref=parent_ref,
         kind=row_kind,
         artikel_id=detail.artikel_id,
-        artikel_name=artikel.artikel_name if artikel is not None else "",
+        artikel_name=artikel_name,
         kurzname=artikel.kurzname if artikel is not None else None,
         lieferant_name=lieferant.lieferant_name if lieferant is not None else None,
         lieferant_kurzname=lieferant.lieferant_kurzname if lieferant is not None else None,

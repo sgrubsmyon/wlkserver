@@ -75,5 +75,21 @@ def test_escpos_receipt_renders_sale(client, session, monkeypatch):
     assert "--- TSE" in text
 
 
+def test_escpos_receipt_shows_the_voucher_number(client, session):
+    gutschein = _seed_artikel(session)
+    gutschein.artikel_nr = "GUTSCHEIN"
+    gutschein.artikel_name = "Gutschein"
+    gutschein.vk_preis = 10.0
+    session.add(gutschein)
+    session.commit()
+
+    r = client.post("/verkauf/", json={
+        "verkauf_details": [{"artikel_id": gutschein.artikel_id, "stueckzahl": 1}],
+    })
+    assert r.status_code == 200
+    text = client.get(f"/verkauf/{r.json()['beleg_nr']}/escpos").content.decode("cp858")
+    assert "Gutschein Nr. 200" in text
+
+
 def test_escpos_missing_receipt_is_404(client):
     assert client.get("/verkauf/999999/escpos").status_code == 404

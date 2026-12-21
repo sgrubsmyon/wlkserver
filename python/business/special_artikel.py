@@ -7,4 +7,5 @@ SPECIAL_ARTIKEL = {
     "anzahlung": "ANZAHLUNG",
     "anzahlungsaufloesung": "ANZAHLAUFLOES",
     "gutschein_einloesung": "GUTSCHEINEINLOES",
+    "gutschein": "GUTSCHEIN",
 }

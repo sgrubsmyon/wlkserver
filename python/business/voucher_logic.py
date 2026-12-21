@@ -77,6 +77,19 @@ def next_gutschein_nr(session, lock: bool = True) -> int:
         return counter.last_nr
 
 
+def peek_gutschein_nr(session) -> int:
+    """Next voucher number without assigning it.
+
+    Only `next_gutschein_nr` (called when the sale is booked) consumes a number,
+    so a cancelled cart leaves it available for the next voucher sale.
+    """
+    counter = session.get(GutscheinCounter, 1)
+    if counter is not None:
+        return counter.last_nr + 1
+    highest = session.exec(select(func.max(Gutschein.gutschein_nr))).one()
+    return (int(highest) if highest is not None else 199) + 1
+
+
 def _creation_row(session, gutschein_nr: int) -> Gutschein | None:
     """First row of the voucher that was created by its purchase position."""
     return session.exec(
@@ -200,5 +213,6 @@ __all__ = [
     "voucher_balance",
     "voucher_start_value",
     "next_gutschein_nr",
+    "peek_gutschein_nr",
     "redeem_voucher",
 ]
