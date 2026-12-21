@@ -153,6 +153,7 @@
 - [x] GET /abrechnung/tag/vorschau (read-only preview of the open Tagesabschluss)
 - [x] GET /abrechnung/tag|monat|jahr return each settlement with its `_mwst` rows and accept `von`/`bis` date filters (used by the client's Abrechnungen page)
 - [x] GET /abrechnung/tag returns each settlement's `zaehlprotokolle` with detail rows, counted sum, Soll-Kassenstand and Bar-Tageseinnahmen (Java `AbrechnungenTag.queryZaehlprotokoll`)
+- [x] Zählprotokoll bearbeiten: the Abrechnungen table renders a "Bearbeiten" button directly below the active count's comment row; it reopens the count modal prefilled with that protocol (counts, Soll-Kassenstand, comment), and saving posts a new protocol via `POST /zaehlprotokoll/`, which deactivates the previous one (Java `setZaehlprotokollInactive` + `insertZaehlprotokoll`), so the newest count is on top and older ones stay as "Inaktives Zählprotokoll"
 - [x] GET /abrechnung/tag returns the booking user's `username` for the Abrechnungen table (2026-12-04)
 - [x] Automatic incremental TSE export (best-effort) wired into POST /abrechnung/tag - step 3
 - [x] Stornos/retouren handled in mwst + bar aggregation; entnahmen subtracted from closing balance (step 5)
