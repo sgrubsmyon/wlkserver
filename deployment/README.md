@@ -16,9 +16,9 @@ The system packages and the MariaDB database must exist first; the main
 
 ```
 sudo apt update
-sudo apt install -y mariadb-server python3-venv build-essential pkg-config libmariadb-dev rsync nginx
+sudo apt install -y mariadb-server python3-venv python3-dev build-essential pkg-config libmariadb-dev rsync nginx
 sudo systemctl enable --now mariadb
-sudo mariadb-secure-installation
+sudo mariadb-secure-installation # <-- TODO
 ```
 
 `build-essential`, `pkg-config` and `libmariadb-dev` are required because the
