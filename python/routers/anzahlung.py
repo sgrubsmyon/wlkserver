@@ -68,7 +68,7 @@ def read_offene_anzahlungen(session: SessionDep) -> list[AnzahlungPublic]:
         select(Anzahlung).where(
             Anzahlung.aufloesung_in_beleg_nr.is_(None),
             ~Anzahlung.anzahlung_in_beleg_nr.in_(resolved),
-        ).order_by(Anzahlung.anzahlung_id)
+        ).order_by(Anzahlung.anzahlung_id.desc())
     ).all()
     # One deposit per receipt, even if the row was written twice.
     unique = {a.anzahlung_in_beleg_nr: a for a in rows}
