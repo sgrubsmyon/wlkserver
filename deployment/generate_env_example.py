@@ -177,6 +177,19 @@ def _dummy(name: str, default: str, dsfinvk_defaults: dict[str, str]) -> str:
     return "change-me"
 
 
+def _quote(value: str) -> str:
+    """Quote shell/dotenv values that would otherwise split or expand."""
+    if not re.search(r"""[\s#"'$`\\]""", value):
+        return value
+    escaped = (
+        value.replace("\\", "\\\\")
+        .replace('"', '\\"')
+        .replace("$", "\\$")
+        .replace("`", "\\`")
+    )
+    return f'"{escaped}"'
+
+
 def _optional(name: str) -> bool:
     return name in OPTIONAL_NAMES or name.startswith(OPTIONAL_PREFIXES)
 
@@ -204,7 +217,7 @@ def generate() -> str:
             meaning_cell = "DSFinV-K Stammdaten (see python/README.md)"
         lines.append(_comment(meaning_cell))
         for name in names:
-            value = _dummy(name, default_cell, dsfinvk_defaults)
+            value = _quote(_dummy(name, default_cell, dsfinvk_defaults))
             prefix = "# " if _optional(name) else ""
             lines.append(f"{prefix}{name}={value}")
         lines.append("")

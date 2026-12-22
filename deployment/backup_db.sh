@@ -13,6 +13,8 @@ ENV_FILE=${ENV_FILE:-/opt/wlkserver/python/.env}
 BACKUP_DIR=${BACKUP_DIR:-/var/backups/wlkserver}
 KEEP_DAYS=${KEEP_DAYS:-30}
 
+# The .env is sourced as shell: quote values with spaces, e.g.
+# RECEIPT_NAME="WELTLADEN BONN".
 set -a
 . "$ENV_FILE"
 set +a

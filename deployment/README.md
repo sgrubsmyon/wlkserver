@@ -275,11 +275,38 @@ sudo systemctl enable --now wlkserver-backup.timer
 sudo deployment/backup_db.sh          # once now, to verify
 ```
 
+The target directory and retention are controlled by `BACKUP_DIR` and
+`KEEP_DAYS` in the service unit. Prefer a drop-in so a later copy of the unit
+does not overwrite them:
+
+```
+sudo systemctl edit wlkserver-backup.service
+```
+
+```ini
+[Service]
+Environment=BACKUP_DIR=/srv/backups/wlkserver
+Environment=KEEP_DAYS=60
+```
+
+Use an absolute path; systemd does not expand `~` or `$VARS`. If the directory
+is on a separate mount, also add `RequiresMountsFor=/srv/backups` under
+`[Unit]` so the backup does not run before the filesystem is mounted. Then
+reload and test:
+
+```
+sudo systemctl daemon-reload
+sudo systemctl start wlkserver-backup.service
+journalctl -u wlkserver-backup.service -n 20
+```
+
 Restore into a fresh database:
 
 ```
 zcat /var/backups/wlkserver/kasse_<timestamp>.sql.gz | sudo mariadb kasse
 ```
+
+Replace the directory with your `BACKUP_DIR` if you changed it.
 
 The dump does not contain `python/.env` or `python/tse_commissioning.jsonl`.
 Both are irreplaceable (AUTH_SECRET, TimeAdmin PIN, TSE progress) and must be
