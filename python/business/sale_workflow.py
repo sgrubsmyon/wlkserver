@@ -338,8 +338,8 @@ def build_sale_details(session, verkauf) -> list[VerkaufDetails]:
     discount becomes its own negative RABATT line (or positive ANPASSUNG line
     for a price increase). A product-group deposit appends a PFAND position,
     the receipt-level discount adds one RABATT line per VAT rate, and a voucher
-    redemption adds a negative GUTSCHEINEINLOES position. Discount lines have no
-    position number, like Java `hinzufuegenRaw(addPosition=false)`.
+    redemption adds a negative GUTSCHEINEINLOES position. Discount and Pfand lines
+    have no position number, like Java `hinzufuegenRaw(addPosition=false)`.
     """
     rows, article_rows = expand_details(
         session, getattr(verkauf, "verkauf_details", None) or []
@@ -454,8 +454,9 @@ def expand_details(session, details):
         pfand_artikel = pfand.artikel if pfand is not None else None
         if (stueckzahl and not is_return
                 and pfand_artikel is not None and pfand_artikel.vk_preis is not None):
+            # Java `checkForPfand` adds the deposit without a position number.
             rows.append(VerkaufDetails(
-                position=next_position(rows),
+                position=None,
                 stueckzahl=stueckzahl,
                 ges_preis=float((Decimal(str(pfand_artikel.vk_preis)) * qty).quantize(
                     CENT, rounding=ROUND_HALF_UP)),
