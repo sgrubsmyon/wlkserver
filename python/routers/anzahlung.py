@@ -70,7 +70,9 @@ def read_offene_anzahlungen(session: SessionDep) -> list[AnzahlungPublic]:
             ~Anzahlung.anzahlung_in_beleg_nr.in_(resolved),
         ).order_by(Anzahlung.anzahlung_id)
     ).all()
-    return [AnzahlungPublic.model_validate(a) for a in rows]
+    # One deposit per receipt, even if the row was written twice.
+    unique = {a.anzahlung_in_beleg_nr: a for a in rows}
+    return [AnzahlungPublic.model_validate(a) for a in unique.values()]
 
 
 @router.get("/aufgeloest")

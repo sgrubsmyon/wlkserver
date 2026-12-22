@@ -588,7 +588,7 @@ def apply_anzahlung(session, verkauf, rows) -> dict | None:
             ).all()
         }
 
-        position = max((r.position or 0) for r in rows) + 1
+        position = max((r.position or 0 for r in rows), default=0) + 1
         for original in original_rows:
             if original.vd_id > last_vd_id:
                 continue
