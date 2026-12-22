@@ -174,6 +174,40 @@ forwards everything to it, so the browser only ever talks to one origin.
    tablet and script host. Renewal: rerun the script, then
    `sudo systemctl reload nginx`.
 
+   Only `ca.key` is secret; `ca.pem` can be copied freely. Import it once per
+   device - not per renewal, since the script keeps the CA and only re-issues
+   the server certificate. Verify the fingerprint on the device:
+   `openssl x509 -in ca.pem -noout -fingerprint -sha256`.
+
+   Linux (Debian/Ubuntu):
+
+   ```
+   sudo cp ca.pem /usr/local/share/ca-certificates/wlkserver-ca.crt
+   sudo update-ca-certificates
+   curl -sI https://wlk.example.lan/ | head -1   # no certificate warning
+   ```
+
+   Fedora/openSUSE: copy to `/etc/pki/ca-trust/source/anchors/` and run
+   `sudo update-ca-trust`. Chromium/Chrome use the system store, Firefox has
+   its own: Settings → Privacy & Security → Certificates → View Certificates →
+   Authorities → Import, and tick "Trust this CA to identify websites". After
+   the import scripts can use the system bundle, except for programs with their
+   own store (`curl --cacert ca.pem`, `NODE_EXTRA_CA_CERTS=…/ca.pem` for
+   Bun/Node).
+
+   Android: transfer the file (rename it to `.crt` if tapping does nothing),
+   then Settings → Security → Encryption & credentials → Install a
+   certificate → CA certificate. Android 11+ hides that path; use the Settings
+   search for "CA certificate". Chrome and Fully Kiosk/WebView accept
+   user-installed CAs.
+
+   iOS/iPadOS: open the file to install the profile, then Settings → General →
+   About → Certificate Trust Settings and enable full trust for the CA -
+   without that second step Safari still rejects the certificate.
+
+   A device needs the CA reinstalled only if `ca.key` is lost and a new CA is
+   generated, which is why the key must be backed up offline.
+
 2. Client build. The app has server-side loads (login guard, TSE status) and
    the `/api` proxy route that turns the httpOnly login cookie into the bearer
    token, so it must run as a server - a static build is not enough:
