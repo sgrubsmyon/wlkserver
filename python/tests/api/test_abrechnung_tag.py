@@ -402,7 +402,7 @@ def test_settlement_archives_the_tse_export(client, session, monkeypatch, tmp_pa
     })
     assert client.post("/abrechnung/tag/", json={}).status_code == 200
 
-    exports = list(tmp_path.glob("tse_export_*_Sig_from_1_to_99.tar"))
+    exports = list(tmp_path.glob("*/tse_export_*_Sig_from_1_to_99.tar"))
     assert [path.read_bytes() for path in exports] == [b"TSE-TAR"]
 
 

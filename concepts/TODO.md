@@ -217,7 +217,7 @@
 - [x] POST /tse/certificates - items 12
 - [x] GET /tse/transaction/verkauf/{beleg_nr} - items 12
 - [⏳] TSE C library (libse-api-c.so) wraps open/init/start/finish/export/delete via ctypes; untested without hardware (Phase 5)
-- [x] Automatic incremental TSE export in daily settlement - wired into POST /abrechnung/tag (step 3); the export is written as `tse_export_<date>_Sig_from_<from>_to_<to>.tar` (or `_Tx_from_...` on the TX fallback) to `DSFINVK_EXPORT_DIR` like Java `exportTSELog()` (2026-12-18)
+- [x] Automatic incremental TSE export in daily settlement - wired into POST /abrechnung/tag (step 3); the export is written as `tse_export_<date>_Sig_from_<from>_to_<to>.tar` (or `_Tx_from_...` on the TX fallback) to the settlement year's folder of `DSFINVK_EXPORT_DIR` like Java `exportTSELog()` (2026-12-18, year folders 2026-12-23)
 - [x] Export endpoints now call tse_client.export_full/partial/export_and_delete (fallback to placeholder when no data/device) - step 2
 - [x] `export_and_delete` now calls se_deleteStoredDataUpTo (up to current signature counter) - items 9-11
 - [x] Export endpoints now call tse_client (fallback to placeholder) - done
@@ -316,7 +316,7 @@ Full analysis: `concepts/TSE_FAILURE_PATHWAYS.md`. The production TSE can only b
 
 ### Abrechnung Tag (`python/routers/abrechnung_tag.py`)
 - [x] Stornos/retouren handled via negative entries; entnahmen subtracted (step 5)
-- [x] Automatic incremental TSE export performed (best-effort) - step 3; the tar is archived to `DSFINVK_EXPORT_DIR` (`tse_export_<date>_Sig_from_<from>_to_<to>.tar`, TX-number fallback `_Tx_from_...`, like Java `AbrechnungenTag.exportTSELog()`, 2026-12-18)
+- [x] Automatic incremental TSE export performed (best-effort) - step 3; the tar is archived to `DSFINVK_EXPORT_DIR/<year>/` (`tse_export_<date>_Sig_from_<from>_to_<to>.tar`, TX-number fallback `_Tx_from_...`, like Java `AbrechnungenTag.exportTSELog()`, 2026-12-18)
 - [x] `bar_brutto` aggregation matches Java: SUM(ges_preis) over non-EC sales per VAT rate, storno/retour included via negative values - done
 
 ### Auth / Transaction Attribution
@@ -332,7 +332,7 @@ Audit of `python/` against the Java POS (`../git/src/org/weltladen_bonn/pos/`). 
 
 ### #1 DSFinV-K export ✅ Done (2026-10-30)
 - [x] Export the DSFinV-K modules the Java POS writes on every Tagesabschluss: `Stamm_Abschluss`/`Orte`/`Kassen`/`Terminals`/`Agenturen`/`USt`/`TSE`, `Z_GV_Typ` (Anfangsbestand, Umsatz, Pfand, PfandRückzahlung, Rabatt, Aufschlag, MehrzweckgutscheinKauf/-Einlösung) and `TSE_Transaktionen`, plus `index.xml` and the DTD (`python/business/dsfinvk_export.py`, column order and CSV formatting parsed from the official `index.xml`). `TSE_Transaktionen` only includes production receipts: rows with `training = TRUE` are filtered out (Java's time-window query in `DSFinVKCSV.java:921` does not filter them)
-- [x] Downloadable ZIP per settlement: `GET /export/dsfinvk/{abrechnung_tag_id}`; `POST /abrechnung/tag` additionally writes `dsfinvk_<id>.zip` to `DSFINVK_EXPORT_DIR` when configured (best-effort, like `writeIntoDSFinVKCSVFiles(id)`)
+- [x] Downloadable ZIP per settlement: `GET /export/dsfinvk/{abrechnung_tag_id}`; `POST /abrechnung/tag` additionally appends the CSV rows to the year's folder `DSFINVK_EXPORT_DIR/<year>/` when configured (best-effort, like `writeIntoDSFinVKCSVFiles(id)` and Java `DSFinVKCSV.writeToCSV`: header written once per new year file, no ZIP on disk; 2026-12-23)
 - [x] German legal export (KassensichV/DSFinV-K, GoBD retention); Stammdaten come from `DSFINVK_*` env vars
 - The `Z_GV_Typ` buckets follow the Java SQL conditions; Pfand is recognised via the `pfand` master data (the API creates its sale lines in #2), Rabatt/Aufschlag/Gutschein via the special articles `RABATT1`/`RABATT2`/`ANPASSUNG`/`GUTSCHEIN`/`GUTSCHEINEINLOES`. Two deliberate fixes vs. Java: the opening balance is the first manual cash-in after the *previous settlement's* `kassenstand_id` (Java compares it to `beleg_nr = tag_id - 1`), and the first settlement exports all TSE transactions up to its time (Java's `id - 1` subquery yields none)
 - Refs: `kasse/DSFinVKCSV.java`, `AbrechnungenTag.writeIntoDSFinVKCSVFiles()`. Implementation: `python/business/dsfinvk_export.py`, `python/routers/import_export.py`, hook in `python/routers/abrechnung_tag.py`, tests in `python/tests/test_dsfinvk.py` (6 tests)

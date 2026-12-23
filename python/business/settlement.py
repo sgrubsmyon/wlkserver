@@ -4,7 +4,6 @@ from __future__ import annotations
 import logging
 from datetime import date, datetime, time, timezone
 from decimal import Decimal
-from pathlib import Path
 
 from sqlmodel import Session, select
 
@@ -29,7 +28,7 @@ from ..schemas import (
     AbrechnungTagCreate,
     AbrechnungTagPublic,
 )
-from ..config import dsfinvk_export_dir, dsfinvk_z_kasse_id, tse_id, training_mode
+from ..config import dsfinvk_z_kasse_id, tse_id, training_mode
 from ..repositories import latest_kassenstand
 from ..utils.pagination import paginate
 from ..utils.times import local
@@ -294,14 +293,15 @@ def invalidate_period_settlements(session: Session, zeitpunkt: datetime) -> None
     session.flush()
 
 
-def _write_tse_export(name: str, data: bytes) -> None:
-    """Archive a TSE export next to the DSFinV-K files (`DSFINVK_EXPORT_DIR`)."""
-    directory = dsfinvk_export_dir()
-    if not data or not directory:
+def _write_tse_export(name: str, data: bytes, when: datetime) -> None:
+    """Archive a TSE export in the settlement year's `DSFINVK_EXPORT_DIR` folder."""
+    if not data:
         return
-    target = Path(directory)
-    target.mkdir(parents=True, exist_ok=True)
-    (target / name).write_bytes(data)
+    from .dsfinvk_export import export_year_dir
+
+    target = export_year_dir(when)
+    if target is not None:
+        (target / name).write_bytes(data)
 
 
 def _export_tse_log(session: Session, last: AbrechnungTag | None, prev_sig: int,
@@ -331,7 +331,7 @@ def _export_tse_log(session: Session, last: AbrechnungTag | None, prev_sig: int,
                 f"tse_export_{date_str}_Tx_from_{last_tx + 1}"
                 f"_to_{end if end is not None else 'unknown'}.tar"
             )
-        _write_tse_export(name, data)
+        _write_tse_export(name, data, when)
         return last_sig
     except Exception:
         logger.exception("TSE export for the Tagesabschluss failed")

@@ -6,8 +6,8 @@ the Stammdaten (`cashpointclosing.csv`, `location.csv`, `cashregister.csv`,
 (`businesscases.csv`) and the TSE transactions (`transactions_tse.csv`).
 `build_dsfinvk_files()` produces the same files in memory and
 `export_dsfinvk()` bundles them with the official `index.xml` and DTD as a ZIP.
-`write_dsfinvk_export()` additionally writes the archive to
-`DSFINVK_EXPORT_DIR` after a settlement, mirroring the Java POS.
+`write_dsfinvk_export()` additionally appends the rows to the CSV files of the
+settlement's year folder in `DSFINVK_EXPORT_DIR`, mirroring the Java POS.
 
 The Stammdaten are taken from `DSFINVK_*` environment variables (the defaults
 match `BaseClass` in the Java POS); `slaves.csv` lists the per-device terminals
@@ -154,8 +154,7 @@ def _format_number(value, accuracy: int, table: _Table) -> str:
 
 def _render(table: _Table, rows: list[dict]) -> bytes:
     """Render one CSV like Java `DSFinVKCSV.writeToCSV` (header + data rows)."""
-    header = table.delimiter.join(c.name for c in table.columns)
-    lines = [header]
+    lines = [table.delimiter.join(c.name for c in table.columns)]
     for row in rows:
         cells = []
         for column in table.columns:
@@ -486,16 +485,46 @@ def export_dsfinvk(session: Session, abrechnung_tag_id: int) -> bytes:
     return buffer.getvalue()
 
 
-def write_dsfinvk_export(session: Session, abrechnung_tag_id: int) -> Path | None:
-    """Write the archive to `DSFINVK_EXPORT_DIR` (no-op when unset)."""
+def export_year_dir(when: datetime) -> Path | None:
+    """The settlement year's folder under `DSFINVK_EXPORT_DIR` (created on demand)."""
     directory = config.dsfinvk_export_dir()
     if not directory:
         return None
-    target = Path(directory)
+    target = Path(directory) / local(when).strftime("%Y")
     target.mkdir(parents=True, exist_ok=True)
-    path = target / f"dsfinvk_{abrechnung_tag_id}.zip"
-    path.write_bytes(export_dsfinvk(session, abrechnung_tag_id))
-    return path
+    return target
 
 
-__all__ = ["build_dsfinvk_files", "export_dsfinvk", "write_dsfinvk_export", "GV_TYPES"]
+def write_dsfinvk_export(session: Session, abrechnung_tag_id: int) -> Path | None:
+    """Append the settlement's rows to its year's CSV files in `DSFINVK_EXPORT_DIR`.
+
+    Like Java `DSFinVKCSV.writeToCSV`, a new year folder is created on demand and
+    a missing CSV file is created with its header row; the schema files are copied
+    next to the CSVs.
+    """
+    at = session.get(AbrechnungTag, abrechnung_tag_id)
+    if at is None:
+        raise NotFoundError(detail="AbrechnungTag not found")
+    target = export_year_dir(at.zeitpunkt)
+    if target is None:
+        return None
+    for name in ("index.xml", "gdpdu-01-09-2004.dtd"):
+        if not (target / name).exists():
+            (target / name).write_bytes((ASSETS / name).read_bytes())
+    schema = _schema()
+    for name, data in build_dsfinvk_files(session, abrechnung_tag_id).items():
+        path = target / name
+        if path.exists():  # drop the header, the existing file has it already
+            data = data.partition(schema[name].record.encode())[2]
+        with path.open("ab") as rows:
+            rows.write(data)
+    return target
+
+
+__all__ = [
+    "build_dsfinvk_files",
+    "export_dsfinvk",
+    "export_year_dir",
+    "write_dsfinvk_export",
+    "GV_TYPES",
+]

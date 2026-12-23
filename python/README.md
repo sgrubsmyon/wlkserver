@@ -90,7 +90,7 @@ points here for the production setup.
 | `TSE_ID` | unset | TSE number stored in `abrechnung_tag_tse` (Java `bc.TSE_ID`, used by DSFinV-K) |
 | `TSE_COMMISSIONING_LOG` | `python/tse_commissioning.jsonl` | JSONL file recording the TSE commissioning steps (no PINs/PUKs) |
 | `VAT_ROUNDING_METHOD` | `horizontal` | Receipt VAT rounding: `horizontal` (per position, Java POS) or `vertical` (per VAT rate, e-invoice compatible). Invalid values abort startup |
-| `DSFINVK_EXPORT_DIR` | unset | Directory for the DSFinV-K ZIP and the TSE export tar written after every Tagesabschluss; unset means on-demand only |
+| `DSFINVK_EXPORT_DIR` | unset | Root directory for the DSFinV-K export written after every Tagesabschluss; per year a `<year>/` folder collects appended CSVs, `index.xml`, the DTD and the TSE export tars. Unset means on-demand only |
 | `RECEIPT_NAME`, `RECEIPT_PHONE`, `RECEIPT_URL` | `DSFINVK_NAME` / empty | Shop header printed on receipts and receipt PDFs |
 | `TSE_SERIAL`, `TSE_SIG_ALGO`, `TSE_ZEITFORMAT`, `TSE_PUBLIC_KEY` | from latest settlement row | Fallbacks for the TSE values on receipt PDFs/TSE QR before the first Tagesabschluss has stored them |
 | `RECEIPT_PDF_UPLOAD_ENABLED` | `1` | `0` disables the FTPS upload worker (also forced off in training and tests) |
@@ -217,10 +217,11 @@ Tagesabschluss (`cashpointclosing.csv`, `location.csv`, `cashregister.csv`,
 `transactions_tse.csv` plus the official `index.xml` and DTD) and returns them
 as a ZIP archive. Training receipts (`training = TRUE`, from the training
 database) are never included in `transactions_tse.csv`.
-`POST /abrechnung/tag` also writes `dsfinvk_<id>.zip` and the incremental TSE
-export (`tse_export_<date>_Sig_from_<from>_to_<to>.tar`, Java
-`AbrechnungenTag.exportTSELog()`) to `DSFINVK_EXPORT_DIR` when that variable is
-set.
+`POST /abrechnung/tag` also appends the DSFinV-K CSVs and writes the incremental
+TSE export (`tse_export_<date>_Sig_from_<from>_to_<to>.tar`, Java
+`AbrechnungenTag.exportTSELog()`) to the year folder `<year>/` of
+`DSFINVK_EXPORT_DIR` when that variable is set: a new year gets its own folder
+with fresh CSV files (header row first), and later settlements only append rows.
 
 `slaves.csv` writes one row per `terminal` table row with that device's
 `TERMINAL_ID`, brand, model and serial number; the software fields are the

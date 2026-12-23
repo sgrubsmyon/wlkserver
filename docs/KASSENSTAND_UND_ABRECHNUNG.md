@@ -241,9 +241,9 @@ Response:
 - `mwst_nach_id` maps VAT ID → `[rate, netto, betrag, brutto]` (Java
   `getAllCurrentMwstValuesByID`), computed from the settled receipts.
 - Side effects: one `abrechnung_tag_tse` status row, a best-effort incremental TSE
-  export and (when `DSFINVK_EXPORT_DIR` is set) a `dsfinvk_<id>.zip`. All are
-  skipped in training mode; the DSFinV-K ZIP can always be fetched with
-  `GET /export/dsfinvk/{id}`.
+  export and (when `DSFINVK_EXPORT_DIR` is set) rows appended to the year's
+  DSFinV-K CSVs in `<year>/`. All are skipped in training mode; the DSFinV-K ZIP
+  can always be fetched with `GET /export/dsfinvk/{id}`.
 - `400` when there is nothing to settle (`"No sales to settle"`) or the explicit
   range contains no sales.
 

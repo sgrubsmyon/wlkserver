@@ -106,7 +106,7 @@ is in `python/README.md`; the migration-relevant ones are:
 | `TSE_ID`, `TSE_TIME_ADMIN_PIN` | TSE registration and the TimeAdmin secret (server-side, shared by all tills); the TSE client id is `DSFINVK_Z_KASSE_ID` |
 | `TSE_COMMISSIONING_LOG` | JSONL log of a commissioning run (no secrets) |
 | `DSFINVK_*` | Company/master data written into the DSFinV-K export |
-| `DSFINVK_EXPORT_DIR` | Where the settlement writes its DSFinV-K zip |
+| `DSFINVK_EXPORT_DIR` | Where the settlement appends its DSFinV-K CSVs (per year folder) |
 | `IMAGES_DIR` | Article pictures (files, not BLOBs) |
 | `SOLL_MUENZ_KASSENSTAND`, `SOLL_SCHEIN_KASSENSTAND` | Target coin/note stock for the cash-reset suggestion |
 
@@ -214,7 +214,7 @@ Both systems cannot run at the same time. To go back after the cutover:
       TSE rows
 - [ ] Open installments and vouchers match the Java POS state
 - [ ] First Tagesabschluss matches the Java POS settlement for the same data
-- [ ] DSFinV-K zip written (`DSFINVK_EXPORT_DIR`) and downloadable via
+- [ ] DSFinV-K CSVs written (`DSFINVK_EXPORT_DIR/<year>/`) and downloadable via
       `GET /export/dsfinvk/{id}`
 - [ ] Backup timer active (`systemctl list-timers wlkserver-backup.timer`)
       and one restore tested into a throwaway database

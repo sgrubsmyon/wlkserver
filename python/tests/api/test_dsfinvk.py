@@ -2,7 +2,7 @@ import io
 
 import zipfile
 
-from datetime import datetime
+from datetime import date, datetime
 
 import pytest
 
@@ -245,8 +245,15 @@ def test_settlement_writes_export_to_configured_dir(session, monkeypatch, client
     settlement = client.post("/abrechnung/tag/", json={})
     assert settlement.status_code == 200
 
-    path = tmp_path / f"dsfinvk_{settlement.json()['id']}.zip"
-    assert path.exists()
-    with zipfile.ZipFile(path) as archive:
-        cases = archive.read("businesscases.csv").decode()
-    assert "Umsatz" in cases
+    year = tmp_path / str(date.today().year)
+    assert (year / "index.xml").exists()
+    assert (year / "gdpdu-01-09-2004.dtd").exists()
+
+    client.post("/verkauf/", json={
+        "verkauf_details": [{"artikel_id": artikel.artikel_id, "stueckzahl": 2}],
+    })
+    assert client.post("/abrechnung/tag/", json={}).status_code == 200
+
+    lines = (year / "businesscases.csv").read_text().splitlines()
+    assert sum("GV_TYP" in line for line in lines) == 1  # header written once
+    assert sum("Umsatz" in line for line in lines) == 2  # one row per settlement
