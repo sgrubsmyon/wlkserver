@@ -35,22 +35,19 @@ from ..models import (
     BestellungDetails,
     Kassenstand,
     User,
-    Verkauf,
-    VerkaufDetails,
-    VerkaufMwst,
     Zaehlprotokoll,
     ZaehlprotokollDetails,
 )
 from ..utils import ods
 from ..utils.times import local
 from .errors import NotFoundError
+from .cash_register import storno_retouren_by_rate
 from .vat_calculator import calculate_vat
 
 CENT = Decimal("0.01")
 MONTHS = ("Januar", "Februar", "März", "April", "Mai", "Juni", "Juli",
           "August", "September", "Oktober", "November", "Dezember")
 CURRENCY = "€"
-INTERNAL_GROUPS = (1, 6, 7, 8)  # Java: no Retoure for Rabatt/Gutschein/Pfand
 
 
 def _decimal(value) -> Decimal:
@@ -317,61 +314,19 @@ def export_settlement(session, kind: str, settlement_id: int) -> bytes:
         user = session.get(User, row.user_id) if row.user_id is not None else None
         sheet.set(0, 2, user.username if user is not None else None)  # C1
         rates = [_decimal(vat.mwst_satz) for vat in vat_rows]
-        stornos = dict(_storno_sums(session, row))
-        retouren = dict(_retoure_sums(session, row))
-        for rate in rates:
-            sheet.set(line, 0, f"Storno ({_vat_label(rate)})")
-            sheet.set(line, 1, stornos.get(rate, Decimal("0")))
-            line += 1
-        for rate in rates:
-            sheet.set(line, 0, f"Retouren ({_vat_label(rate)})")
-            sheet.set(line, 1, retouren.get(rate, Decimal("0")))
-            line += 1
+        # Same numbers as the Abrechnungen page: one query for stornos and retouren
+        # per VAT rate (a Rückgabe may also be a negative total with positive count).
+        storno_retouren = storno_retouren_by_rate(session, row.beleg_nr_von, row.beleg_nr_bis)
+        for suffix, key in (("Storno", "storno"), ("Retouren", "retouren")):
+            for rate in rates:
+                sheet.set(line, 0, f"{suffix} ({_vat_label(rate)})")
+                sheet.set(line, 1, Decimal(str(storno_retouren.get(float(rate), {}).get(key, 0.0))))
+                line += 1
         sheet.set(line, 0, "Entnahmen")
         sheet.set(line, 1, _withdrawals(session, row))
         _write_count_protocol(session, sheet, row)
 
     return ods.save(document)
-
-
-def _storno_sums(session, settlement) -> list[tuple[float, Decimal]]:
-    """VAT totals of the original receipts that were cancelled in this period."""
-    storno_von = select(Verkauf.storno_von).where(Verkauf.storno_von.is_not(None))
-    rows = session.exec(
-        select(VerkaufMwst).where(
-            VerkaufMwst.beleg_nr.in_(storno_von),
-            VerkaufMwst.beleg_nr >= settlement.beleg_nr_von,
-            VerkaufMwst.beleg_nr <= settlement.beleg_nr_bis,
-        )
-    ).all()
-    sums: dict[Decimal, Decimal] = {}
-    for row in rows:
-        rate = _decimal(row.mwst_satz)
-        sums[rate] = sums.get(rate, Decimal("0")) + _decimal(row.mwst_netto) + _decimal(row.mwst_betrag)
-    return sorted(sums.items())
-
-
-def _retoure_sums(session, settlement) -> list[tuple[float, Decimal]]:
-    """Gross sums of returned goods (negative positions, no discount/voucher/Pfand)."""
-    details = session.exec(
-        select(VerkaufDetails).where(
-            VerkaufDetails.beleg_nr >= settlement.beleg_nr_von,
-            VerkaufDetails.beleg_nr <= settlement.beleg_nr_bis,
-            VerkaufDetails.stueckzahl < 0,
-        )
-    ).all()
-    sums: dict[Decimal, Decimal] = {}
-    for detail in details:
-        sale = session.get(Verkauf, detail.beleg_nr)
-        if sale is None or sale.storno_von is not None:
-            continue
-        artikel = session.get(Artikel, detail.artikel_id) if detail.artikel_id else None
-        group_id = artikel.produktgruppen_id if artikel else None
-        if group_id in INTERNAL_GROUPS:
-            continue
-        rate = _decimal(detail.mwst_satz)
-        sums[rate] = sums.get(rate, Decimal("0")) + _decimal(detail.ges_preis)
-    return sorted(sums.items())
 
 
 def _withdrawals(session, settlement) -> Decimal:
