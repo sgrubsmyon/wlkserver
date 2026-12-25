@@ -52,7 +52,22 @@ def _copy(element):
             memo[id(link)] = link
     clone = copy.deepcopy(element, memo)
     clone.parentNode = None  # addElement() would otherwise unlink it from the real tree
+    _register(clone, element.ownerDocument)
     return clone
+
+
+def _register(element, document) -> None:
+    """Register a cloned subtree in odfpy's element cache.
+
+    odfpy looks up every node it removes from the tree in `element_dict`, so a
+    clone that is later restructured (e.g. split repeated cells) must be listed.
+    """
+    if document is None:
+        return
+    document.element_dict.setdefault(element.qname, []).append(element)
+    for child in element.childNodes:
+        if child.nodeType == child.ELEMENT_NODE:
+            _register(child, document)
 
 
 class Sheet:
@@ -69,22 +84,37 @@ class Sheet:
         if self._model.getAttribute("numberrowsrepeated") is not None:
             self._model.setAttribute("numberrowsrepeated", 1)
 
-    def set(self, row: int, column: int, value) -> None:
-        """Set one cell (0-based), growing the table by cloning the model row."""
+    def set(self, row: int, column: int, value, currency: bool = False,
+            style: str | None = None) -> None:
+        """Set one cell (0-based), growing the table by cloning the model row.
+
+        `currency` writes a money value even when the template cell has no
+        currency format (unstyled cells would otherwise show a bare number);
+        `style` applies an existing cell style, e.g. the template's currency cell.
+        """
         table_row = self._row(row)
         cells = _expand_row(table_row, column + 1)
-        _set_value(cells[column], value)
+        if style is not None:
+            cells[column].setAttribute("stylename", style)
+        _set_value(cells[column], value, currency)
+
+    def cell_style(self, row: int, column: int) -> str | None:
+        """Cell style name at a coordinate, to reuse it elsewhere in the sheet."""
+        return _expand_row(self._row(row), column + 1)[column].getAttribute("stylename")
 
     def _row(self, index: int) -> TableRow:
-        rows = self.table.getElementsByType(TableRow)
-        if index < len(rows):
-            # A template may mark the data row as repeated (e.g. 57 empty rows
-            # of the same style). Writing into it must not duplicate the value.
-            row = rows[index]
-            if row.getAttribute("numberrowsrepeated") is not None:
-                row.setAttribute("numberrowsrepeated", 1)
-            return row
-        while len(rows) <= index:
+        # Rows may be stored as one element with `number-rows-repeated` (e.g. 8
+        # empty spacer rows). Index by the row the user sees, like LibreOffice
+        # and jOpenDocument do, splitting the repeated run when needed.
+        position = 0
+        for row in list(self.table.getElementsByType(TableRow)):
+            repeat = int(row.getAttribute("numberrowsrepeated") or 1)
+            if index < position + repeat:
+                if repeat > 1:
+                    _split_row(row, index - position)
+                return row
+            position += repeat
+        while position <= index:
             clone = _copy(self._model)
             for cell in clone.getElementsByType(TableCell):
                 for child in cell.childNodes:
@@ -94,8 +124,21 @@ class Sheet:
                     if cell.getAttribute(attribute) is not None:
                         cell.removeAttribute(attribute)
             self.table.addElement(clone)
-            rows = self.table.getElementsByType(TableRow)
-        return rows[index]
+            position += int(clone.getAttribute("numberrowsrepeated") or 1)
+        return clone
+
+
+def _split_row(row: TableRow, offset: int) -> None:
+    """Split a repeated row run: single rows up to `offset`, remainder still repeated."""
+    repeat = int(row.getAttribute("numberrowsrepeated") or 1)
+    row.setAttribute("numberrowsrepeated", 1)
+    for _ in range(offset):
+        row.parentNode.insertBefore(_copy(row), row)
+    rest = repeat - offset - 1
+    if rest > 0:
+        tail = _copy(row)
+        tail.setAttribute("numberrowsrepeated", rest)
+        row.parentNode.insertBefore(tail, row.nextSibling)
 
 
 def _expand_row(row: TableRow, upto: int) -> list:
@@ -132,11 +175,11 @@ def _expand_row(row: TableRow, upto: int) -> list:
     return cells
 
 
-def _set_value(cell: TableCell, value) -> None:
+def _set_value(cell: TableCell, value, currency: bool = False) -> None:
     """Write a string, number or date into a cell, clearing its old content."""
     for child in list(cell.childNodes):
         cell.removeChild(child)
-    for attribute in ("valuetype", "value", "datevalue", "timevalue", "booleanvalue"):
+    for attribute in ("valuetype", "value", "datevalue", "timevalue", "booleanvalue", "currency"):
         if cell.getAttribute(attribute) is not None:
             cell.removeAttribute(attribute)
     if value is None:
@@ -146,9 +189,15 @@ def _set_value(cell: TableCell, value) -> None:
         cell.setAttribute("booleanvalue", "true" if value else "false")
         cell.addElement(P(text="WAHR" if value else "FALSCH"))
     elif isinstance(value, (int, float, Decimal)):
-        cell.setAttribute("valuetype", "float")
+        cell.setAttribute("valuetype", "currency" if currency else "float")
         cell.setAttribute("value", _decimal(value))
-    elif isinstance(value, (datetime, date)):
+        if currency:
+            cell.setAttribute("currency", "EUR")
+    elif isinstance(value, datetime):
+        cell.setAttribute("valuetype", "date")
+        cell.setAttribute("datevalue", value.strftime("%Y-%m-%dT%H:%M:%S"))
+        cell.addElement(P(text=value.strftime("%d.%m.%Y %H:%M:%S")))
+    elif isinstance(value, date):
         cell.setAttribute("valuetype", "date")
         cell.setAttribute("datevalue", value.strftime("%Y-%m-%d"))
         cell.addElement(P(text=value.strftime("%d.%m.%Y")))

@@ -41,7 +41,11 @@ from ..models import (
 from ..utils import ods
 from ..utils.times import local
 from .errors import NotFoundError
-from .cash_register import storno_retouren_by_rate
+from .cash_register import (
+    COIN_DENOMINATIONS,
+    NOTE_DENOMINATIONS,
+    storno_retouren_by_rate,
+)
 from .vat_calculator import calculate_vat
 
 CENT = Decimal("0.01")
@@ -257,7 +261,7 @@ def _settlement_rows(session, kind: str, settlement_id: int):
     if kind == "tag":
         row = session.get(AbrechnungTag, settlement_id)
         vat_model = AbrechnungTagMwst
-        label = local(row.zeitpunkt).strftime("%d.%m.%Y") if row else None
+        label = local(row.zeitpunkt) if row else None
         template = "Tagesabrechnung.ods"
     elif kind == "monat":
         row = session.get(AbrechnungMonat, settlement_id)
@@ -314,17 +318,24 @@ def export_settlement(session, kind: str, settlement_id: int) -> bytes:
         user = session.get(User, row.user_id) if row.user_id is not None else None
         sheet.set(0, 2, user.username if user is not None else None)  # C1
         rates = [_decimal(vat.mwst_satz) for vat in vat_rows]
+        # Storno/Retouren/Entnahmen and the count summary rows have no number
+        # format in the template; reuse the currency format of "Gesamt Brutto".
+        money = sheet.cell_style(9, 1)
         # Same numbers as the Abrechnungen page: one query for stornos and retouren
         # per VAT rate (a Rückgabe may also be a negative total with positive count).
         storno_retouren = storno_retouren_by_rate(session, row.beleg_nr_von, row.beleg_nr_bis)
         for suffix, key in (("Storno", "storno"), ("Retouren", "retouren")):
             for rate in rates:
                 sheet.set(line, 0, f"{suffix} ({_vat_label(rate)})")
-                sheet.set(line, 1, Decimal(str(storno_retouren.get(float(rate), {}).get(key, 0.0))))
+                sheet.set(
+                    line, 1,
+                    Decimal(str(storno_retouren.get(float(rate), {}).get(key, 0.0))),
+                    currency=True, style=money,
+                )
                 line += 1
         sheet.set(line, 0, "Entnahmen")
-        sheet.set(line, 1, _withdrawals(session, row))
-        _write_count_protocol(session, sheet, row)
+        sheet.set(line, 1, _withdrawals(session, row), currency=True, style=money)
+        _write_count_protocol(session, sheet, row, money)
 
     return ods.save(document)
 
@@ -351,8 +362,8 @@ def _withdrawals(session, settlement) -> Decimal:
     return total
 
 
-def _write_count_protocol(session, sheet, settlement) -> None:
-    """Write the newest count protocol block at the fixed Java row 27."""
+def _write_count_protocol(session, sheet, settlement, money: str | None = None) -> None:
+    """Write the newest count protocol block at the fixed Java rows 28-47."""
     protocol = session.exec(
         select(Zaehlprotokoll)
         .where(Zaehlprotokoll.abrechnung_tag_id == settlement.id)
@@ -365,42 +376,42 @@ def _write_count_protocol(session, sheet, settlement) -> None:
         .where(ZaehlprotokollDetails.zaehlprotokoll_id == protocol.id)
         .order_by(ZaehlprotokollDetails.einheit)
     ).all()
-    counted = sum((_decimal(d.einheit) * d.anzahl for d in details), Decimal("0"))
+    counts = {_decimal(d.einheit): d.anzahl for d in details}
+    denominations = COIN_DENOMINATIONS + NOTE_DENOMINATIONS
+    counted = sum((einheit * counts.get(einheit, 0) for einheit in denominations), Decimal("0"))
 
-    line = 27
-    sheet.set(line, 0, "Zählprotokoll:")
-    sheet.set(line, 1, local(protocol.zeitpunkt).strftime("%d.%m.%Y %H:%M"))
-    line += 1
-    for detail in details:
-        sheet.set(line, 0, f"{_money_label(detail.einheit)} {CURRENCY}, Anzahl:")
-        sheet.set(line, 1, detail.anzahl)
-        sheet.set(line, 2, "Wert:")
-        sheet.set(line, 3, _decimal(detail.einheit) * detail.anzahl)
-        line += 1
-    sheet.set(line, 0, "Zähl-Kassenstand:")
-    sheet.set(line, 1, counted)
-    line += 1
-    if settlement.kassenstand_id is not None:
-        target = session.get(Kassenstand, settlement.kassenstand_id)
-        if target is not None:
-            soll = _decimal(target.neuer_kassenstand)
-            sheet.set(line, 0, "Soll-Kassenstand:")
-            sheet.set(line, 1, soll)
-            line += 1
-            sheet.set(line, 0, "Differenz")
-            sheet.set(line, 1, counted - soll)
-            line += 1
-            after = session.exec(
-                select(Kassenstand).where(
-                    Kassenstand.kassenstand_id > settlement.kassenstand_id,
-                    Kassenstand.manuell == True,  # noqa: E712 - SQL expression
-                    Kassenstand.entnahme == False,  # noqa: E712 - SQL expression
-                    Kassenstand.kommentar == "Tagesabschluss",
-                ).order_by(Kassenstand.kassenstand_id)
-            ).first()
-            if after is not None:
-                sheet.set(line, 0, "Bar-Einnahmen")
-                sheet.set(line, 1, counted - _decimal(after.neuer_kassenstand))
-                line += 1
-    sheet.set(line, 0, "Kommentar")
-    sheet.set(line, 1, protocol.kommentar)
+    # Fixed rows: every denomination is printed (Java `zpEinheiten`), with 0
+    # when it was not counted, so the block below never shifts.
+    sheet.set(27, 0, "Zählprotokoll:")
+    sheet.set(27, 1, local(protocol.zeitpunkt))
+    for offset, einheit in enumerate(denominations):
+        sheet.set(28 + offset, 0, f"{_money_label(einheit)} {CURRENCY}, Anzahl:")
+        sheet.set(28 + offset, 1, counts.get(einheit, 0))
+        sheet.set(28 + offset, 2, "Wert:")
+        sheet.set(28 + offset, 3, einheit * counts.get(einheit, 0), currency=True)
+    sheet.set(42, 0, "Zähl-Kassenstand:")
+    sheet.set(42, 1, counted, currency=True, style=money)
+    target = (
+        session.get(Kassenstand, settlement.kassenstand_id)
+        if settlement.kassenstand_id is not None
+        else None
+    )
+    if target is not None:
+        soll = _decimal(target.neuer_kassenstand)
+        sheet.set(43, 0, "Soll-Kassenstand:")
+        sheet.set(43, 1, soll, currency=True, style=money)
+        sheet.set(44, 0, "Differenz")
+        sheet.set(44, 1, counted - soll, currency=True, style=money)
+        after = session.exec(
+            select(Kassenstand).where(
+                Kassenstand.kassenstand_id > settlement.kassenstand_id,
+                Kassenstand.manuell == True,  # noqa: E712 - SQL expression
+                Kassenstand.entnahme == False,  # noqa: E712 - SQL expression
+                Kassenstand.kommentar == "Tagesabschluss",
+            ).order_by(Kassenstand.kassenstand_id)
+        ).first()
+        if after is not None:
+            sheet.set(45, 0, "Bar-Einnahmen")
+            sheet.set(45, 1, counted - _decimal(after.neuer_kassenstand), currency=True, style=money)
+    sheet.set(46, 0, "Kommentar")
+    sheet.set(46, 1, protocol.kommentar)

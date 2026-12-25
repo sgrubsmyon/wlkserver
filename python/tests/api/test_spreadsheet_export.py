@@ -285,7 +285,7 @@ def test_tag_ods_export(client, session, templates):
     r = client.get(f"/export/abrechnung/tag/{settlement.id}/ods")
     assert r.status_code == 200
     assert _cells(r.content, 0)[2][0] == "test"  # C1
-    assert _cells(r.content, 6)[1][0] == "17.11.2026"   # B7
+    assert _cells(r.content, 6)[1][0].startswith("17.11.2026")  # B7 (date and time)
     assert _cells(r.content, 7)[1][1] == str(settlement.id)  # B8
 
     totals = [_cells(r.content, i)[1][1] for i in (9, 10, 11)]
@@ -302,18 +302,20 @@ def test_tag_ods_export(client, session, templates):
     assert _cells(r.content, 23)[0][0] == "Retouren (7%)"
     assert _cells(r.content, 25)[0][0] == "Entnahmen"
 
-    # count protocol block sits at the fixed row 27
+    # count protocol block sits at the fixed row 27; all denominations are
+    # printed, so the 0.50 € row is the sixth of them and the balances follow
+    # the fixed 14-row block
     row = _cells(r.content, 27)
     assert row[0][0] == "Zählprotokoll:"
     assert row[1][0].startswith("17.11.2026")
-    assert _cells(r.content, 28)[0][0] == "0,50 €, Anzahl:"
-    assert _cells(r.content, 28)[1][1] == "4"
-    assert _cells(r.content, 30)[0][0] == "Zähl-Kassenstand:"
-    assert _cells(r.content, 30)[1][1] == "5"
-    assert _cells(r.content, 31)[0][0] == "Soll-Kassenstand:"
-    assert _cells(r.content, 32)[0][0] == "Differenz"
-    assert _cells(r.content, 33)[0][0] == "Kommentar"
-    assert _cells(r.content, 33)[1][0] == "passt"
+    assert _cells(r.content, 33)[0][0] == "0,50 €, Anzahl:"
+    assert _cells(r.content, 33)[1][1] == "4"
+    assert _cells(r.content, 42)[0][0] == "Zähl-Kassenstand:"
+    assert _cells(r.content, 42)[1][1] == "5"
+    assert _cells(r.content, 43)[0][0] == "Soll-Kassenstand:"
+    assert _cells(r.content, 44)[0][0] == "Differenz"
+    assert _cells(r.content, 46)[0][0] == "Kommentar"
+    assert _cells(r.content, 46)[1][0] == "passt"
 
 
 def test_settlement_ods_without_count_protocol(client, session, templates):
