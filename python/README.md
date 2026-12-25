@@ -246,7 +246,13 @@ filename `<title>_<ABRECHNUNGEN_EXPORT_NAME>_<YYYY-MM-DD_hhmmss.0>.ods` (local
 time of the settlement, like Java `Abrechnungen.export()`). A browser download
 cannot choose the folder, so the same file is also written to
 `ABRECHNUNGEN_EXPORT_DIR` (see the table above) when that variable is set: the
-server copy is the one to upload to Nextcloud or hand to the tax office.
+server copy is the one to upload to Nextcloud or hand to the tax office. No
+export click is needed: `POST /abrechnung/tag` writes the files of the new daily
+settlement right away, the following `Tagesabschluss` Kassenstand booking (the
+"Kassenstand zurücksetzen" dialog) rewrites them so the cash takings row is
+included, and new month/year settlements are written when they are created. The
+client offers the new daily settlement for printing automatically once that
+dialog is closed. Training mode never writes files.
 
 Daily settlements additionally get the import file of *Lexware Buchhaltung plus*
 next to the ODS (`<same name>.txt`, Java

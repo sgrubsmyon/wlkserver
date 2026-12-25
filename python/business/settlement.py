@@ -28,7 +28,7 @@ from ..schemas import (
     AbrechnungTagCreate,
     AbrechnungTagPublic,
 )
-from ..config import dsfinvk_z_kasse_id, tse_id, training_mode
+from ..config import abrechnungen_export_dir, dsfinvk_z_kasse_id, tse_id, training_mode
 from ..repositories import latest_kassenstand
 from ..utils.pagination import paginate
 from ..utils.times import local
@@ -338,6 +338,34 @@ def _export_tse_log(session: Session, last: AbrechnungTag | None, prev_sig: int,
         return None
 
 
+def write_settlement_export(session: Session, kind: str, settlement_id: int | None) -> None:
+    """Write a settlement's ODS (daily also the Lexware file) to `ABRECHNUNGEN_EXPORT_DIR`.
+
+    The Java POS exports the settlement right after creating it and again after
+    the "Kassenstand zurücksetzen" dialog, without any export click. Best-effort:
+    a missing template or export folder never fails the settlement.
+    """
+    if settlement_id is None or training_mode() or not abrechnungen_export_dir():
+        return
+    try:
+        from .template_export import export_settlement
+
+        export_settlement(session, kind, settlement_id)
+    except Exception:
+        logger.exception("Writing the %s export of settlement %s failed", kind, settlement_id)
+
+
+def refresh_last_settlement_export(session: Session) -> None:
+    """Re-write the newest daily settlement's export files.
+
+    The closing "Tagesabschluss" cash balance is the cash takings reference of
+    the export, so the files written at settlement creation are refreshed after
+    that booking (Java exports only after the reset dialog).
+    """
+    last = last_settlement(session)
+    write_settlement_export(session, "tag", last.id if last is not None else None)
+
+
 def create_daily_settlement(
     session: Session,
     payload: AbrechnungTagCreate | None = None,
@@ -441,6 +469,10 @@ def create_daily_settlement(
             write_dsfinvk_export(session, at.id)
         except Exception:
             logger.exception("DSFinV-K export for AbrechnungTag %s failed", at.id)
+
+    # ODS and Lexware export of the settlement, like the automatic export the
+    # Java POS opens after the Tagesabschluss (no export click required).
+    write_settlement_export(session, "tag", at.id)
 
     # mwst values by ID (Java getAllCurrentMwstValuesByID)
     mwst_rates = {

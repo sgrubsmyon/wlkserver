@@ -366,5 +366,37 @@ def test_settlement_exports_are_archived(client, session, templates, tmp_path, m
     assert [c[9] for c in cells] == ["21,40", "11,90", "21,40", "2,00"]  # EC, 19%, 7%, cash
 
 
+def test_daily_settlement_writes_exports_without_download(
+    client, session, templates, tmp_path, monkeypatch
+):
+    """Creating a Tagesabschluss archives ODS + Lexware; the closing balance refreshes them."""
+    root = tmp_path / "abrechnungen"
+    monkeypatch.setenv("ABRECHNUNGEN_EXPORT_DIR", str(root))
+
+    assert client.post("/verkauf/", json={}).status_code == 200
+    r = client.post("/abrechnung/tag/", json={
+        "zaehlprotokoll": {
+            "kommentar": "Kasse stimmt",
+            "details": [{"anzahl": 2, "einheit": 10}, {"anzahl": 1, "einheit": 5}],
+        }
+    })
+    assert r.status_code == 200
+
+    ods_file, = root.rglob("*.ods")
+    txt_file, = root.rglob("*.txt")
+    assert ods_file.name.startswith("Tagesabrechnung_WL_Bonn_")
+    assert txt_file.with_suffix(".ods").name == ods_file.name
+    assert "Geldtransit Kasse Ausgang" not in txt_file.read_text(encoding="iso-8859-1")
+
+    # The "Kassenstand zurücksetzen" booking made after the settlement adds the
+    # cash takings (counted 25.00 minus the new balance 15.00) to the archived files.
+    r = client.post("/kassenstand/", json={
+        "neuer_kassenstand": 15.0, "manuell": True, "kommentar": "Tagesabschluss",
+    })
+    assert r.status_code == 200
+    lines = txt_file.read_text(encoding="iso-8859-1").splitlines()
+    assert lines[-1].endswith('"Geldtransit Kasse Ausgang";1461;1600;;"";"";10,00;')
+
+
 def test_unknown_settlement_is_404(client, templates):
     assert client.get("/export/abrechnung/tag/999/ods").status_code == 404

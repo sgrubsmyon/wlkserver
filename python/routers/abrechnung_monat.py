@@ -204,6 +204,11 @@ def create_abrechnung_monat(payload: Optional[AbrechnungMonatCreate], session: S
         session.add(row)
     session.commit()
 
+    # ODS export written without an export click (Java opens it after the
+    # settlement); the download endpoint regenerates the same file.
+    from ..business.settlement import write_settlement_export
+
+    write_settlement_export(session, "monat", am.id)
     return AbrechnungMonatPublic.model_validate(am)
 
 

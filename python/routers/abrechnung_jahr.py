@@ -166,6 +166,11 @@ def create_abrechnung_jahr(payload: Optional[AbrechnungJahrCreate], session: Ses
         session.add(row)
     session.commit()
 
+    # ODS export written without an export click (Java opens it after the
+    # settlement); the download endpoint regenerates the same file.
+    from ..business.settlement import write_settlement_export
+
+    write_settlement_export(session, "jahr", aj.id)
     return AbrechnungJahrPublic.model_validate(aj)
 
 

@@ -143,6 +143,13 @@ def create_kassenstand(kassenstand: KassenstandCreate, session: SessionDep, cred
         session.add(new_ks)
         session.commit()
         session.refresh(new_ks)
+    if new_ks.manuell and not new_ks.entnahme and new_ks.kommentar == "Tagesabschluss":
+        # The closing balance of the drawer is the cash takings reference of the
+        # settlement export, so refresh its archived files like the Java POS does
+        # after the "Kassenstand zurücksetzen" dialog.
+        from ..business.settlement import refresh_last_settlement_export
+
+        refresh_last_settlement_export(session)
     return KassenstandPublic.model_validate(new_ks)
 
 
