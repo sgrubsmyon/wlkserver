@@ -2,6 +2,8 @@ import os
 
 # Tests must never upload receipts to the real public webserver.
 os.environ["RECEIPT_PDF_UPLOAD_ENABLED"] = "0"
+# Tests must never write settlement exports into the configured export folder.
+os.environ["ABRECHNUNGEN_EXPORT_DIR"] = ""
 
 import pytest
 from sqlalchemy import event

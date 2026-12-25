@@ -329,5 +329,39 @@ def test_settlement_ods_without_count_protocol(client, session, templates):
     assert _cells(r.content, 9)[1][1] == "33.3"
 
 
+def test_settlement_exports_are_archived(client, session, templates, tmp_path, monkeypatch):
+    """The ODS download also stores the ODS and the Lexware CSV on the server."""
+    settlement = _seed_settlement(session)
+    # the drawer is booked back to its target balance after the settlement;
+    # counted minus that balance is the cash taken out of the till
+    session.add(Kassenstand(buchungsdatum=datetime(2026, 11, 17, 21, tzinfo=timezone.utc),
+                            neuer_kassenstand=3.0, manuell=True, kommentar="Tagesabschluss"))
+    session.commit()
+    root = tmp_path / "abrechnungen"
+    monkeypatch.setenv("ABRECHNUNGEN_EXPORT_DIR", str(root))
+
+    assert client.get(f"/export/abrechnung/tag/{settlement.id}/ods").status_code == 200
+
+    ods_file, = root.rglob("*.ods")
+    txt_file, = root.rglob("*.txt")
+    assert ods_file.parent.parent.parent == root / "Tagesabrechnungen"  # <year>/<month>
+    assert ods_file.name.startswith("Tagesabrechnung_WL_Bonn_2026-11-17_")
+    assert txt_file.with_suffix(".ods").name == ods_file.name
+
+    lines = txt_file.read_text(encoding="iso-8859-1").splitlines()
+    assert lines[0] == (
+        "Belegdatum;Belegnummernkreis;Belegnummer;Buchungstext;Sollkonto;Habenkonto;"
+        'Steuerschlüssel;Kostenstelle 1;Kostenstelle 2;Buchungsbetrag;Zusatzangaben'
+    )
+    cells = [line.split(";") for line in lines[1:]]
+    assert [c[3:7] for c in cells] == [
+        ['"Geldtransit Kartenzahlung Ausgang"', "1460", "1600", ""],
+        ['"Erlöse 19% USt."', "1600", "4400", "3"],
+        ['"Erlöse 7% USt."', "1600", "4300", "2"],
+        ['"Geldtransit Kasse Ausgang"', "1461", "1600", ""],
+    ]
+    assert [c[9] for c in cells] == ["21,40", "11,90", "21,40", "2,00"]  # EC, 19%, 7%, cash
+
+
 def test_unknown_settlement_is_404(client, templates):
     assert client.get("/export/abrechnung/tag/999/ods").status_code == 404

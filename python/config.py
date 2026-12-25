@@ -127,6 +127,44 @@ def dsfinvk_export_dir() -> str | None:
     return env("DSFINVK_EXPORT_DIR")
 
 
+def abrechnungen_export_dir() -> str | None:
+    """Root directory of the settlement exports (Java `export()` save dialog)."""
+    return env("ABRECHNUNGEN_EXPORT_DIR")
+
+
+# Java POS defaults (`config.properties`), overridable via `LEXWARE_<NAME>`.
+_LEXWARE_DEFAULTS = {
+    "BELEGDATUM_FORMAT": "dd.MM.yyyy",
+    "BELEGNUMMERNKREIS": "K",
+    "BUCHUNGSTEXT_ERLOESE": "Erlöse {{MWST}} USt.",
+    "BUCHUNGSTEXT_ERLOESE_OHNE_STEUER": "Erlöse ohne Steuer",
+    "BUCHUNGSTEXT_GELDTRANSIT_KARTE": "Geldtransit Kartenzahlung Ausgang",
+    "BUCHUNGSTEXT_GELDTRANSIT_KASSE": "Geldtransit Kasse Ausgang",
+    "BUCHUNGSTEXT_KASSENDIFFERENZ": "Kassendifferenz",
+    "SOLL_KONTO_ERLOESE": "1600",
+    "SOLL_KONTO_GELDTRANSIT_KARTE": "1460",
+    "SOLL_KONTO_GELDTRANSIT_KASSE": "1461",
+    "SOLL_KONTO_KASSENDIFFERENZ": "1600",
+    "HABEN_KONTO_ERLOESE_OHNE_STEUER": "4200",
+    "HABEN_KONTO_ERLOESE_REDUZIERTE_STEUER": "4300",
+    "HABEN_KONTO_ERLOESE_NORMALE_STEUER": "4400",
+    "HABEN_KONTO_GELDTRANSIT_KARTE": "1600",
+    "HABEN_KONTO_GELDTRANSIT_KASSE": "1600",
+    "HABEN_KONTO_KASSENDIFFERENZ": "6969",
+    "STEUERSCHLUESSEL_OHNE_STEUER": "",
+    "STEUERSCHLUESSEL_REDUZIERTE_STEUER": "2",
+    "STEUERSCHLUESSEL_NORMALE_STEUER": "3",
+    "KOSTENSTELLE_1": "",
+    "KOSTENSTELLE_2": "",
+    "ZUSATZANGABEN": "",
+}
+
+
+def lexware(name: str) -> str:
+    """Lexware import metadata, e.g. `lexware("BELEGNUMMERNKREIS")`."""
+    return env(f"LEXWARE_{name}", _LEXWARE_DEFAULTS[name]) or ""
+
+
 def dsfinvk_z_kasse_id() -> str:
     """Cash register ID of the settlement and DSFinV-K export (`DSFINVK_Z_KASSE_ID`)."""
     return env("DSFINVK_Z_KASSE_ID") or "YLUE036019"

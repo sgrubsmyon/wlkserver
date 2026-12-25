@@ -13,6 +13,7 @@ and `utils.odt.render_odt_template` once reworked (see `concepts/TODO.md`).
 """
 from __future__ import annotations
 
+import logging
 from datetime import datetime
 from decimal import Decimal, ROUND_HALF_UP
 from pathlib import Path
@@ -52,6 +53,9 @@ CENT = Decimal("0.01")
 MONTHS = ("Januar", "Februar", "März", "April", "Mai", "Juni", "Juli",
           "August", "September", "Oktober", "November", "Dezember")
 CURRENCY = "€"
+TITLES = {"tag": "Tagesabrechnung", "monat": "Monatsabrechnung", "jahr": "Jahresabrechnung"}
+
+logger = logging.getLogger(__name__)
 
 
 def _decimal(value) -> Decimal:
@@ -337,7 +341,179 @@ def export_settlement(session, kind: str, settlement_id: int) -> bytes:
         sheet.set(line, 1, _withdrawals(session, row), currency=True, style=money)
         _write_count_protocol(session, sheet, row, money)
 
-    return ods.save(document)
+    data = ods.save(document)
+    _write_export_files(session, kind, row, data)
+    return data
+
+
+def _write_export_files(session, kind: str, row, data: bytes) -> None:
+    """Keep a copy of the settlement exports in `ABRECHNUNGEN_EXPORT_DIR`.
+
+    Java `Abrechnungen.export()` saves under `<title>/<year>[/<month>]` with
+    `<title>_WL_Bonn_<YYYY-MM-DD_hhmmss.0>`, and daily settlements also write the
+    Lexware file next to the ODS. Best-effort: a failing export directory must
+    not break the download.
+    """
+    root = config.abrechnungen_export_dir()
+    if not root or config.training_mode():
+        return
+    if kind == "tag":
+        when = local(row.zeitpunkt)
+        stamp = when.strftime("%Y-%m-%d_%H%M%S.0")
+        folder = Path(root) / "Tagesabrechnungen" / when.strftime("%Y") / (
+            f"{when.month:02d} {MONTHS[when.month - 1]}"
+        )
+    elif kind == "monat":
+        stamp = row.monat.strftime("%Y-%m-%d") + "_000000.0"
+        folder = Path(root) / "Monatsabrechnungen" / str(row.monat.year)
+    else:
+        stamp = f"{row.jahr}-01-01_000000.0"
+        folder = Path(root) / "Jahresabrechnungen"
+    name = f"{TITLES[kind]}_WL_Bonn_{stamp}"
+    try:
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / f"{name}.ods").write_bytes(data)
+        if kind == "tag":
+            (folder / f"{name}.txt").write_bytes(export_lexware(session, row))
+    except Exception:
+        logger.exception("Writing the %s export files for %s failed", kind, row.id)
+
+
+# Column definitions of the Lexware CSV (`Schnittstellenbeschreibung Lexware
+# buchhaltung.pdf`): text columns are quoted, amounts use a decimal comma.
+_LEXWARE_COLUMNS = (
+    "Belegdatum", "Belegnummernkreis", "Belegnummer", "Buchungstext", "Sollkonto",
+    "Habenkonto", "Steuerschlüssel", "Kostenstelle 1", "Kostenstelle 2",
+    "Buchungsbetrag", "Zusatzangaben",
+)
+_LEXWARE_TEXT_COLUMNS = (
+    "Belegdatum", "Belegnummernkreis", "Belegnummer", "Buchungstext",
+    "Kostenstelle 1", "Kostenstelle 2",
+)
+
+
+def _lexware_line(fields: dict) -> str:
+    cells = []
+    for name in _LEXWARE_COLUMNS:
+        value = fields.get(name, "")
+        if name == "Buchungsbetrag":
+            cells.append(f"{_decimal(value):.2f}".replace(".", ","))
+        elif name in _LEXWARE_TEXT_COLUMNS:
+            cells.append('"' + value.replace('"', '""') + '"')
+        else:
+            cells.append(value)
+    return ";".join(cells)
+
+
+def _lexware_erloese(rate) -> dict:
+    """Accounts, text and tax key of a VAT revenue row (Java `getLexwareDataErloese`).
+
+    Below 14% is the reduced rate, which leaves room for changed VAT rates.
+    """
+    percent = _decimal(rate)
+    if percent <= 0:
+        kind = "OHNE_STEUER"
+    elif percent < Decimal("0.14"):
+        kind = "REDUZIERTE_STEUER"
+    else:
+        kind = "NORMALE_STEUER"
+    text = config.lexware(
+        "BUCHUNGSTEXT_ERLOESE_OHNE_STEUER" if kind == "OHNE_STEUER" else "BUCHUNGSTEXT_ERLOESE"
+    )
+    if kind != "OHNE_STEUER":
+        text = text.replace("{{MWST}}", _vat_label(rate))
+    return {
+        "Buchungstext": text,
+        "Sollkonto": config.lexware("SOLL_KONTO_ERLOESE"),
+        "Habenkonto": config.lexware(f"HABEN_KONTO_ERLOESE_{kind}"),
+        "Steuerschlüssel": config.lexware(f"STEUERSCHLUESSEL_{kind}"),
+    }
+
+
+def export_lexware(session, settlement: AbrechnungTag) -> bytes:
+    """Lexware Buchhaltung plus import file of a daily settlement.
+
+    Mirrors Java `AbrechnungenTag.writeLexwareCSVFile`: one row for the card
+    payments, one per VAT rate revenue and one for the cash takings. Zero rows
+    are left out because Lexware rejects them.
+    """
+    vat_rows = session.exec(
+        select(AbrechnungTagMwst).where(AbrechnungTagMwst.id == settlement.id)
+    ).all()
+    base = {
+        "Belegdatum": local(settlement.zeitpunkt).strftime(
+            # Java date pattern of LEXWARE_BELEGDATUM_FORMAT, e.g. "dd.MM.yyyy"
+            config.lexware("BELEGDATUM_FORMAT")
+            .replace("yyyy", "%Y").replace("dd", "%d").replace("MM", "%m")
+        ),
+        "Belegnummernkreis": config.lexware("BELEGNUMMERNKREIS"),
+        "Belegnummer": str(settlement.id),  # laufende Nummer like the Java POS
+        "Kostenstelle 1": config.lexware("KOSTENSTELLE_1"),
+        "Kostenstelle 2": config.lexware("KOSTENSTELLE_2"),
+        "Zusatzangaben": config.lexware("ZUSATZANGABEN"),
+    }
+    rows = []
+    brutto = sum((_decimal(v.mwst_netto) + _decimal(v.mwst_betrag) for v in vat_rows), Decimal("0"))
+    karte = brutto - sum((_decimal(v.bar_brutto) for v in vat_rows), Decimal("0"))
+    if karte:
+        rows.append(base | {
+            "Buchungstext": config.lexware("BUCHUNGSTEXT_GELDTRANSIT_KARTE"),
+            "Sollkonto": config.lexware("SOLL_KONTO_GELDTRANSIT_KARTE"),
+            "Habenkonto": config.lexware("HABEN_KONTO_GELDTRANSIT_KARTE"),
+            "Buchungsbetrag": karte,
+        })
+    for vat in sorted(vat_rows, key=lambda v: _decimal(v.mwst_satz), reverse=True):
+        betrag = _decimal(vat.mwst_netto) + _decimal(vat.mwst_betrag)
+        if betrag:
+            rows.append(base | _lexware_erloese(vat.mwst_satz) | {"Buchungsbetrag": betrag})
+    einnahmen = _settlement_cash(session, settlement)
+    if einnahmen:
+        rows.append(base | {
+            "Buchungstext": config.lexware("BUCHUNGSTEXT_GELDTRANSIT_KASSE"),
+            "Sollkonto": config.lexware("SOLL_KONTO_GELDTRANSIT_KASSE"),
+            "Habenkonto": config.lexware("HABEN_KONTO_GELDTRANSIT_KASSE"),
+            "Buchungsbetrag": einnahmen,
+        })
+    text = ";".join(_LEXWARE_COLUMNS) + "\r\n" + "".join(
+        f"{_lexware_line(row)}\r\n" for row in rows
+    )
+    return text.encode("iso-8859-1")
+
+
+def _following_balance(session, settlement) -> Decimal | None:
+    """Balance of the next manual "Tagesabschluss" booking (cash takings reference)."""
+    if settlement.kassenstand_id is None:
+        return None
+    after = session.exec(
+        select(Kassenstand).where(
+            Kassenstand.kassenstand_id > settlement.kassenstand_id,
+            Kassenstand.manuell == True,  # noqa: E712 - SQL expression
+            Kassenstand.entnahme == False,  # noqa: E712 - SQL expression
+            Kassenstand.kommentar == "Tagesabschluss",
+        ).order_by(Kassenstand.kassenstand_id)
+    ).first()
+    return _decimal(after.neuer_kassenstand) if after is not None else None
+
+
+def _settlement_cash(session, settlement) -> Decimal | None:
+    """Bar-Tageseinnahmen of a daily settlement (Java `zaehlprotokollEinnahmen`)."""
+    protocol = session.exec(
+        select(Zaehlprotokoll)
+        .where(Zaehlprotokoll.abrechnung_tag_id == settlement.id)
+        .order_by(Zaehlprotokoll.id.desc())
+    ).first()
+    if protocol is None:
+        return None
+    counted = sum(
+        (_decimal(d.einheit) * d.anzahl for d in session.exec(
+            select(ZaehlprotokollDetails).where(
+                ZaehlprotokollDetails.zaehlprotokoll_id == protocol.id
+            )
+        ).all()),
+        Decimal("0"),
+    )
+    after = _following_balance(session, settlement)
+    return counted - after if after is not None else None
 
 
 def _withdrawals(session, settlement) -> Decimal:
@@ -402,16 +578,9 @@ def _write_count_protocol(session, sheet, settlement, money: str | None = None) 
         sheet.set(43, 1, soll, currency=True, style=money)
         sheet.set(44, 0, "Differenz")
         sheet.set(44, 1, counted - soll, currency=True, style=money)
-        after = session.exec(
-            select(Kassenstand).where(
-                Kassenstand.kassenstand_id > settlement.kassenstand_id,
-                Kassenstand.manuell == True,  # noqa: E712 - SQL expression
-                Kassenstand.entnahme == False,  # noqa: E712 - SQL expression
-                Kassenstand.kommentar == "Tagesabschluss",
-            ).order_by(Kassenstand.kassenstand_id)
-        ).first()
+        after = _following_balance(session, settlement)
         if after is not None:
             sheet.set(45, 0, "Bar-Einnahmen")
-            sheet.set(45, 1, counted - _decimal(after.neuer_kassenstand), currency=True, style=money)
+            sheet.set(45, 1, counted - after, currency=True, style=money)
     sheet.set(46, 0, "Kommentar")
     sheet.set(46, 1, protocol.kommentar)

@@ -16,3 +16,6 @@ migrations/*/backup_*.sql
 
 # DSFinV-K-Exporte
 exporte/
+
+# Settlement export archive (ABRECHNUNGEN_EXPORT_DIR)
+abrechnungen/
