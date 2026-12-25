@@ -1,3 +1,5 @@
+from datetime import datetime, timezone
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -84,3 +86,20 @@ def test_year_offen_with_unsettled_year(client):
 def test_year_404(client):
     r = client.get("/abrechnung/jahr/99999")
     assert r.status_code == 404
+
+
+def test_finished_year_is_settled_automatically(client):
+    """The first daily settlement after a year ends closes that year."""
+    reference = datetime.now(timezone.utc).replace(year=datetime.now(timezone.utc).year - 1)
+    stamp = reference.strftime("%Y-12-15T12:00:00+00:00")
+    _create_sale(client)
+    r = client.post("/abrechnung/tag/", json={"zeitpunkt": stamp})
+    assert r.status_code == 200
+
+    assert [m["monat"] for m in client.get("/abrechnung/monat/").json()] == [
+        reference.strftime("%Y-12-01")
+    ]
+    jahre = client.get("/abrechnung/jahr/").json()
+    assert [j["jahr"] for j in jahre] == [reference.year]
+    assert jahre[0]["abrechnung_tag_id_bis"] == r.json()["id"]
+    assert client.get("/abrechnung/jahr/offen").json() == []

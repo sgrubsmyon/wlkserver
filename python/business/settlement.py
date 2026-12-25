@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import logging
+import calendar
 from datetime import date, datetime, time, timezone
 from decimal import Decimal
 
@@ -338,6 +339,172 @@ def _export_tse_log(session: Session, last: AbrechnungTag | None, prev_sig: int,
         return None
 
 
+def _month_bounds(monat: date) -> tuple[date, date]:
+    """First and last day of the month containing `monat`."""
+    first = monat.replace(day=1)
+    return first, first.replace(day=calendar.monthrange(first.year, first.month)[1])
+
+
+def settle_month(
+    session: Session,
+    monat: date | None = None,
+    von_id: int | None = None,
+    bis_id: int | None = None,
+) -> AbrechnungMonat:
+    """Aggregate a month's daily settlements (Java `AbrechnungenMonat.insertNewMonths`).
+
+    Without `monat` the earliest unsettled month is chosen, falling back to the
+    current one. The daily settlement id range may be overridden with `von_id`/
+    `bis_id`. An existing settlement of the month and its VAT rows are rebuilt.
+    """
+    if monat is None:
+        settled = {(m.monat.year, m.monat.month) for m in session.exec(select(AbrechnungMonat)).all()}
+        chosen = next(
+            (
+                (t.zeitpunkt.year, t.zeitpunkt.month)
+                for t in session.exec(select(AbrechnungTag).order_by(AbrechnungTag.id)).all()
+                if (t.zeitpunkt.year, t.zeitpunkt.month) not in settled
+            ),
+            None,
+        )
+        if chosen is None:
+            now = datetime.now(timezone.utc)
+            chosen = (now.year, now.month)
+        monat = date(chosen[0], chosen[1], 1)
+    first, last = _month_bounds(monat)
+
+    daily = session.exec(
+        select(AbrechnungTag).where(
+            AbrechnungTag.zeitpunkt >= datetime(first.year, first.month, first.day, tzinfo=timezone.utc),
+            AbrechnungTag.zeitpunkt <= datetime(last.year, last.month, last.day, 23, 59, 59, tzinfo=timezone.utc),
+        )
+    ).all()
+    if not daily:
+        raise DomainError(detail="No daily settlements for this month")
+    if von_id is None:
+        von_id = min(d.id for d in daily)
+    if bis_id is None:
+        bis_id = max(d.id for d in daily)
+
+    for row in session.exec(select(AbrechnungMonat).where(AbrechnungMonat.monat == monat)).all():
+        for vat in session.exec(select(AbrechnungMonatMwst).where(AbrechnungMonatMwst.id == row.id)).all():
+            session.delete(vat)
+        session.delete(row)
+        session.flush()
+
+    mwst_map = {}
+    for d in session.exec(
+        select(AbrechnungTag).where(AbrechnungTag.id >= von_id, AbrechnungTag.id <= bis_id)
+    ).all():
+        for m in session.exec(select(AbrechnungTagMwst).where(AbrechnungTagMwst.id == d.id)).all():
+            entry = mwst_map.setdefault(m.mwst_satz, {"netto": 0.0, "betrag": 0.0, "bar": 0.0})
+            entry["netto"] += m.mwst_netto
+            entry["betrag"] += m.mwst_betrag
+            entry["bar"] += m.bar_brutto
+
+    am = AbrechnungMonat(monat=monat, abrechnung_tag_id_von=von_id, abrechnung_tag_id_bis=bis_id)
+    am.id = None
+    session.add(am)
+    session.flush()
+    for satz, vals in mwst_map.items():
+        session.add(AbrechnungMonatMwst(
+            id=am.id,
+            mwst_satz=satz,
+            mwst_netto=vals["netto"],
+            mwst_betrag=vals["betrag"],
+            bar_brutto=vals["bar"],
+        ))
+    session.commit()
+    write_settlement_export(session, "monat", am.id)
+    return am
+
+
+def settle_year(
+    session: Session,
+    jahr: int | None = None,
+    von_id: int | None = None,
+    bis_id: int | None = None,
+) -> AbrechnungJahr:
+    """Aggregate a year's monthly settlements (Java `AbrechnungenJahr`).
+
+    Without `jahr` the earliest unsettled year is chosen, falling back to the
+    current one. The receipt id range may be overridden with `von_id`/`bis_id`.
+    An existing settlement of the year and its VAT rows are rebuilt.
+    """
+    if jahr is None:
+        settled = {a.jahr for a in session.exec(select(AbrechnungJahr)).all()}
+        chosen = next(
+            (m.monat.year for m in session.exec(select(AbrechnungMonat).order_by(AbrechnungMonat.id)).all()
+             if m.monat.year not in settled),
+            None,
+        )
+        if chosen is None:
+            chosen = datetime.now(timezone.utc).year
+        jahr = chosen
+
+    monate = [
+        m for m in session.exec(select(AbrechnungMonat)).all() if m.monat.year == jahr
+    ]
+    if not monate:
+        raise DomainError(detail="No monthly settlements for this year")
+    if von_id is None:
+        von_id = min(m.abrechnung_tag_id_von for m in monate)
+    if bis_id is None:
+        bis_id = max(m.abrechnung_tag_id_bis for m in monate)
+
+    for row in session.exec(select(AbrechnungJahr).where(AbrechnungJahr.jahr == jahr)).all():
+        for vat in session.exec(select(AbrechnungJahrMwst).where(AbrechnungJahrMwst.id == row.id)).all():
+            session.delete(vat)
+        session.delete(row)
+        session.flush()
+
+    mwst_map = {}
+    for m in monate:
+        for x in session.exec(select(AbrechnungMonatMwst).where(AbrechnungMonatMwst.id == m.id)).all():
+            entry = mwst_map.setdefault(x.mwst_satz, {"netto": 0.0, "betrag": 0.0, "bar": 0.0})
+            entry["netto"] += x.mwst_netto
+            entry["betrag"] += x.mwst_betrag
+            entry["bar"] += x.bar_brutto
+
+    aj = AbrechnungJahr(jahr=jahr, abrechnung_tag_id_von=von_id, abrechnung_tag_id_bis=bis_id)
+    aj.id = None
+    session.add(aj)
+    session.flush()
+    for satz, vals in mwst_map.items():
+        session.add(AbrechnungJahrMwst(
+            id=aj.id,
+            mwst_satz=satz,
+            mwst_netto=vals["netto"],
+            mwst_betrag=vals["betrag"],
+            bar_brutto=vals["bar"],
+        ))
+    session.commit()
+    write_settlement_export(session, "jahr", aj.id)
+    return aj
+
+
+def settle_finished_periods(session: Session, now: datetime | None = None) -> None:
+    """Create the monthly/yearly settlements of finished, still unsettled periods.
+
+    Java creates them when the settlement tabs are opened
+    (`AbrechnungenMonat.insertNewMonths`): every month before the current one
+    with daily settlements gets a monthly settlement, every past year with
+    monthly settlements a yearly one. Called with each daily settlement, so the
+    first one of a new month (or year) closes the previous period.
+    """
+    now = now or datetime.now(timezone.utc)
+    settled_months = {(m.monat.year, m.monat.month) for m in session.exec(select(AbrechnungMonat)).all()}
+    months = sorted({(t.year, t.month) for t in session.exec(select(AbrechnungTag.zeitpunkt)).all()})
+    for year, month in months:
+        if (year, month) < (now.year, now.month) and (year, month) not in settled_months:
+            settle_month(session, date(year, month, 1))
+    settled_years = {a.jahr for a in session.exec(select(AbrechnungJahr)).all()}
+    years = {m.monat.year for m in session.exec(select(AbrechnungMonat)).all()}
+    for year in sorted(years):
+        if year < now.year and year not in settled_years:
+            settle_year(session, year)
+
+
 def write_settlement_export(session: Session, kind: str, settlement_id: int | None) -> None:
     """Write a settlement's ODS (daily also the Lexware file) to `ABRECHNUNGEN_EXPORT_DIR`.
 
@@ -473,6 +640,14 @@ def create_daily_settlement(
     # ODS and Lexware export of the settlement, like the automatic export the
     # Java POS opens after the Tagesabschluss (no export click required).
     write_settlement_export(session, "tag", at.id)
+
+    # The first daily settlement of a new month (or year) closes the previous
+    # period, like the Java POS creating missing monthly/yearly settlements
+    # (`AbrechnungenMonat.insertNewMonths`). Never fails the Tagesabschluss.
+    try:
+        settle_finished_periods(session)
+    except Exception:
+        logger.exception("Automatic month/year settlement failed")
 
     # mwst values by ID (Java getAllCurrentMwstValuesByID)
     mwst_rates = {

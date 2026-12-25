@@ -6,7 +6,6 @@ monthly settlement and its VAT rows.
 """
 from datetime import datetime, timezone, date
 from typing import Annotated, Optional
-import calendar
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.security import HTTPAuthorizationCredentials
@@ -16,7 +15,6 @@ from ..models import (
     AbrechnungMonat,
     AbrechnungMonatMwst,
     AbrechnungTag,
-    AbrechnungTagMwst,
 )
 from ..schemas import (
     AbrechnungMonatPublic,
@@ -25,21 +23,13 @@ from ..schemas import (
 )
 from ..session import SessionDep
 from ..dependencies import bearer_scheme, require_user
-from ..business.settlement import settlement_uebersicht
+from ..business.settlement import settle_month, settlement_uebersicht
 
 router = APIRouter(
     prefix="/abrechnung/monat",
     tags=["abrechnung_monat"],
     responses={404: {"description": "Not found"}},
 )
-
-
-def _month_bounds(monat: date):
-    """First and last day of the month containing `monat`."""
-    first = monat.replace(day=1)
-    last_day = calendar.monthrange(first.year, first.month)[1]
-    last = first.replace(day=last_day)
-    return first, last
 
 
 def _parse_month(value) -> date:
@@ -117,98 +107,12 @@ def create_abrechnung_monat(payload: Optional[AbrechnungMonatCreate], session: S
     deleted and rebuilt.
     """
     p = payload or AbrechnungMonatCreate()
-
-    # Determine target month
-    if p.monat is not None:
-        target_month = _parse_month(p.monat)
-    else:
-        # find earliest unsettled month from abrechnung_tag
-        tags = session.exec(select(AbrechnungTag).order_by(AbrechnungTag.id)).all()
-        settled = session.exec(select(AbrechnungMonat)).all()
-        settled_set = set((m.monat.year, m.monat.month) for m in settled)
-        chosen = None
-        for t in tags:
-            key = (t.zeitpunkt.year, t.zeitpunkt.month)
-            if key not in settled_set:
-                chosen = key
-                break
-        if chosen is None:
-            # fallback to current month
-            now = datetime.now(timezone.utc)
-            chosen = (now.year, now.month)
-        target_month = date(chosen[0], chosen[1], 1)
-
-    first, last = _month_bounds(target_month)
-
-    # daily settlements in that month
-    daily = session.exec(
-        select(AbrechnungTag).where(
-            AbrechnungTag.zeitpunkt >= datetime(first.year, first.month, first.day, tzinfo=timezone.utc),
-            AbrechnungTag.zeitpunkt <= datetime(last.year, last.month, last.day, 23, 59, 59, tzinfo=timezone.utc),
-        )
-    ).all()
-    if not daily:
-        raise HTTPException(status_code=400, detail="No daily settlements for this month")
-
-    von_id = min(d.id for d in daily)
-    bis_id = max(d.id for d in daily)
-
-    # If provided, override range
-    if p.abrechnung_tag_id_von is not None:
-        von_id = p.abrechnung_tag_id_von
-    if p.abrechnung_tag_id_bis is not None:
-        bis_id = p.abrechnung_tag_id_bis
-
-    # Delete existing settlement for month if present
-    existing = session.exec(
-        select(AbrechnungMonat).where(AbrechnungMonat.monat == target_month)
-    ).first()
-    if existing:
-        session.exec(
-            select(AbrechnungMonatMwst).where(AbrechnungMonatMwst.id == existing.id)
-        )
-        for m in session.exec(select(AbrechnungMonatMwst).where(AbrechnungMonatMwst.id == existing.id)).all():
-            session.delete(m)
-        session.delete(existing)
-        session.flush()
-
-    # Aggregate mwst from daily settlements in range
-    daily_in_range = session.exec(
-        select(AbrechnungTag).where(AbrechnungTag.id >= von_id, AbrechnungTag.id <= bis_id)
-    ).all()
-    mwst_map = {}
-    for d in daily_in_range:
-        for m in session.exec(select(AbrechnungTagMwst).where(AbrechnungTagMwst.id == d.id)).all():
-            entry = mwst_map.setdefault(m.mwst_satz, {"netto": 0.0, "betrag": 0.0, "bar": 0.0})
-            entry["netto"] += m.mwst_netto
-            entry["betrag"] += m.mwst_betrag
-            entry["bar"] += m.bar_brutto
-
-    am = AbrechnungMonat(
-        monat=target_month,
-        abrechnung_tag_id_von=von_id,
-        abrechnung_tag_id_bis=bis_id,
+    am = settle_month(
+        session,
+        _parse_month(p.monat) if p.monat is not None else None,
+        p.abrechnung_tag_id_von,
+        p.abrechnung_tag_id_bis,
     )
-    am.id = None
-    session.add(am)
-    session.flush()
-
-    for satz, vals in mwst_map.items():
-        row = AbrechnungMonatMwst(
-            id=am.id,
-            mwst_satz=satz,
-            mwst_netto=vals["netto"],
-            mwst_betrag=vals["betrag"],
-            bar_brutto=vals["bar"],
-        )
-        session.add(row)
-    session.commit()
-
-    # ODS export written without an export click (Java opens it after the
-    # settlement); the download endpoint regenerates the same file.
-    from ..business.settlement import write_settlement_export
-
-    write_settlement_export(session, "monat", am.id)
     return AbrechnungMonatPublic.model_validate(am)
 
 

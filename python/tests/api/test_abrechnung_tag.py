@@ -241,11 +241,14 @@ def test_backdated_daily_settlement_reopens_month_and_year(client, session):
     })
     assert r.status_code == 200
 
-    assert client.get("/abrechnung/monat/offen").json() == ["2026-08"]
-    assert client.get("/abrechnung/monat/").json() == []
+    # the automatic period settlement recreates the finished month with the
+    # corrected data (Java `AbrechnungenMonat.insertNewMonths`); the current
+    # year stays manual, so it is due again
+    assert client.get("/abrechnung/monat/offen").json() == []
+    monate = client.get("/abrechnung/monat/").json()
+    assert [m["monat"] for m in monate] == ["2026-08-01"]
+    assert monate[0]["abrechnung_tag_id_bis"] == r.json()["id"]
     assert client.get("/abrechnung/jahr/").json() == []
-    # after recreating the month, the year is due again
-    assert client.post("/abrechnung/monat/", json={"monat": "2026-08"}).status_code == 200
     assert client.get("/abrechnung/jahr/offen").json() == [2026]
 
 

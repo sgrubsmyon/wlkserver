@@ -1,3 +1,5 @@
+from datetime import datetime, timedelta, timezone
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -77,3 +79,17 @@ def test_month_offen_with_unsettled_month(client):
 def test_month_404(client):
     r = client.get("/abrechnung/monat/99999")
     assert r.status_code == 404
+
+
+def test_finished_month_is_settled_automatically(client):
+    """The first daily settlement after a month ends closes that month."""
+    reference = datetime.now(timezone.utc).replace(day=1) - timedelta(days=1)  # last month
+    stamp = reference.strftime("%Y-%m-15T12:00:00+00:00")
+    _create_sale(client)
+    r = client.post("/abrechnung/tag/", json={"zeitpunkt": stamp})
+    assert r.status_code == 200
+
+    monate = client.get("/abrechnung/monat/").json()
+    assert [m["monat"] for m in monate] == [reference.strftime("%Y-%m-01")]
+    assert monate[0]["abrechnung_tag_id_bis"] == r.json()["id"]
+    assert client.get("/abrechnung/monat/offen").json() == []
