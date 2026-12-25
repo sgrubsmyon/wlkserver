@@ -287,11 +287,12 @@ def _settlement_rows(session, kind: str, settlement_id: int):
     return row, vat_rows, label, template
 
 
-def export_settlement(session, kind: str, settlement_id: int) -> bytes:
+def export_settlement(session, kind: str, settlement_id: int) -> tuple[bytes, str]:
     """Fill Tages-/Monats-/Jahresabrechnung.ods like the Java POS export.
 
     Daily settlements also carry the per-rate stornos/retouren, the withdrawals
-    and the most recent count protocol with its balance checks.
+    and the most recent count protocol with its balance checks. Returns the file
+    bytes and the filename used for the download and the archived copy.
     """
     row, vat_rows, label, template = _settlement_rows(session, kind, settlement_id)
     document, sheet = _writer(template, model_row=13)
@@ -342,34 +343,41 @@ def export_settlement(session, kind: str, settlement_id: int) -> bytes:
         _write_count_protocol(session, sheet, row, money)
 
     data = ods.save(document)
-    _write_export_files(session, kind, row, data)
-    return data
+    name = _export_name(kind, row)
+    _write_export_files(session, kind, row, name, data)
+    return data, name
 
 
-def _write_export_files(session, kind: str, row, data: bytes) -> None:
+def _export_name(kind: str, row) -> str:
+    """`<title>_<shop>_<YYYY-MM-DD_hhmmss.0>` of a settlement (Java `dateForFilename`)."""
+    if kind == "tag":
+        stamp = local(row.zeitpunkt).strftime("%Y-%m-%d_%H%M%S.0")
+    elif kind == "monat":
+        stamp = row.monat.strftime("%Y-%m-%d") + "_000000.0"
+    else:
+        stamp = f"{row.jahr}-01-01_000000.0"
+    return f"{TITLES[kind]}_{config.abrechnungen_export_name()}_{stamp}"
+
+
+def _write_export_files(session, kind: str, row, name: str, data: bytes) -> None:
     """Keep a copy of the settlement exports in `ABRECHNUNGEN_EXPORT_DIR`.
 
-    Java `Abrechnungen.export()` saves under `<title>/<year>[/<month>]` with
-    `<title>_WL_Bonn_<YYYY-MM-DD_hhmmss.0>`, and daily settlements also write the
-    Lexware file next to the ODS. Best-effort: a failing export directory must
-    not break the download.
+    Java `Abrechnungen.export()` saves under `<title>/<year>[/<month>]`, and
+    daily settlements also write the Lexware file next to the ODS. Best-effort: a
+    failing export directory must not break the download.
     """
     root = config.abrechnungen_export_dir()
     if not root or config.training_mode():
         return
     if kind == "tag":
         when = local(row.zeitpunkt)
-        stamp = when.strftime("%Y-%m-%d_%H%M%S.0")
         folder = Path(root) / "Tagesabrechnungen" / when.strftime("%Y") / (
             f"{when.month:02d} {MONTHS[when.month - 1]}"
         )
     elif kind == "monat":
-        stamp = row.monat.strftime("%Y-%m-%d") + "_000000.0"
         folder = Path(root) / "Monatsabrechnungen" / str(row.monat.year)
     else:
-        stamp = f"{row.jahr}-01-01_000000.0"
         folder = Path(root) / "Jahresabrechnungen"
-    name = f"{TITLES[kind]}_WL_Bonn_{stamp}"
     try:
         folder.mkdir(parents=True, exist_ok=True)
         (folder / f"{name}.ods").write_bytes(data)

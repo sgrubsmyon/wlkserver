@@ -16,10 +16,12 @@ ROOT = Path(__file__).resolve().parents[1]
 README = ROOT / "python" / "README.md"
 OUTPUT = ROOT / "python" / ".env.example"
 DSFINVK_SOURCE = ROOT / "python" / "business" / "dsfinvk_export.py"
+CONFIG_SOURCE = ROOT / "python" / "config.py"
 
 OPTIONAL_PREFIXES = ("TRAINING_", "TSE_", "RECEIPT_PDF_")
 OPTIONAL_NAMES = {
     "SECRET_KEY", "IMAGES_DIR", "VORLAGEN_DIR", "DSFINVK_EXPORT_DIR",
+    "ABRECHNUNGEN_EXPORT_DIR", "ABRECHNUNGEN_EXPORT_NAME",
 }
 
 VALUES = {
@@ -45,6 +47,8 @@ VALUES = {
     "TSE_PUBLIC_KEY": "base64-change-me",
     "VAT_ROUNDING_METHOD": "horizontal",
     "DSFINVK_EXPORT_DIR": "/var/lib/wlkserver/exporte",
+    "ABRECHNUNGEN_EXPORT_DIR": "/var/lib/wlkserver/abrechnungen",
+    "ABRECHNUNGEN_EXPORT_NAME": "WL_Bonn",
     "RECEIPT_NAME": "WELTLADEN MUSTERSTADT",
     "RECEIPT_PHONE": "Telefon: 0000 / 00 00 00",
     "RECEIPT_URL": "www.example.org",
@@ -86,6 +90,22 @@ VALUES = {
 SENSITIVE_SUFFIXES = (
     "_PASSWORD", "_PASS", "_SECRET", "_PIN", "_KEY_PASSPHRASE", "_TOKEN",
 )
+
+
+def _dict_defaults(source: Path, name: str) -> dict[str, str]:
+    """Read a literal dict assignment (e.g. `_LEXWARE_DEFAULTS`) without importing."""
+    tree = ast.parse(source.read_text(encoding="utf-8"))
+    for node in tree.body:
+        if (
+            isinstance(node, ast.Assign)
+            and isinstance(node.targets[0], ast.Name)
+            and node.targets[0].id == name
+        ):
+            return {
+                key.value: value.value
+                for key, value in zip(node.value.keys, node.value.values)
+            }
+    return {}
 
 
 def _dsfinvk_spec() -> tuple[list[str], dict[str, str]]:
@@ -153,7 +173,12 @@ def _concrete_default(value: str) -> str | None:
     return value
 
 
-def _dummy(name: str, default: str, dsfinvk_defaults: dict[str, str]) -> str:
+def _dummy(
+    name: str,
+    default: str,
+    dsfinvk_defaults: dict[str, str],
+    lexware_defaults: dict[str, str],
+) -> str:
     if name in VALUES:
         value = VALUES[name]
         if value.startswith(name + "="):
@@ -163,6 +188,8 @@ def _dummy(name: str, default: str, dsfinvk_defaults: dict[str, str]) -> str:
         key = name[len("DSFINVK_"):]
         if key in dsfinvk_defaults and dsfinvk_defaults[key]:
             return dsfinvk_defaults[key]
+    if name.startswith("LEXWARE_") and name[len("LEXWARE_"):] in lexware_defaults:
+        return lexware_defaults[name[len("LEXWARE_"):]]
     concrete = _concrete_default(default)
     if concrete is not None:
         return concrete
@@ -201,6 +228,7 @@ def _comment(text: str) -> str:
 
 def generate() -> str:
     dsfinvk_keys, dsfinvk_defaults = _dsfinvk_spec()
+    lexware_defaults = _dict_defaults(CONFIG_SOURCE, "_LEXWARE_DEFAULTS")
     lines = [
         "# Generated from python/README.md by "
         "deployment/generate_env_example.py.",
@@ -215,9 +243,15 @@ def generate() -> str:
         if "DSFINVK_<KEY>" in variable_cell:
             names = [f"DSFINVK_{key}" for key in dsfinvk_keys]
             meaning_cell = "DSFinV-K Stammdaten (see python/README.md)"
+        elif "LEXWARE_<NAME>" in variable_cell:
+            names = [f"LEXWARE_{key}" for key in lexware_defaults]
+            meaning_cell = (
+                "Lexware Buchhaltung plus import file (see python/README.md); "
+                "defaults are the Java POS config.properties values"
+            )
         lines.append(_comment(meaning_cell))
         for name in names:
-            value = _quote(_dummy(name, default_cell, dsfinvk_defaults))
+            value = _quote(_dummy(name, default_cell, dsfinvk_defaults, lexware_defaults))
             prefix = "# " if _optional(name) else ""
             lines.append(f"{prefix}{name}={value}")
         lines.append("")

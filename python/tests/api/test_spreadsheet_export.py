@@ -340,13 +340,16 @@ def test_settlement_exports_are_archived(client, session, templates, tmp_path, m
     root = tmp_path / "abrechnungen"
     monkeypatch.setenv("ABRECHNUNGEN_EXPORT_DIR", str(root))
 
-    assert client.get(f"/export/abrechnung/tag/{settlement.id}/ods").status_code == 200
+    r = client.get(f"/export/abrechnung/tag/{settlement.id}/ods")
+    assert r.status_code == 200
 
     ods_file, = root.rglob("*.ods")
     txt_file, = root.rglob("*.txt")
     assert ods_file.parent.parent.parent == root / "Tagesabrechnungen"  # <year>/<month>
     assert ods_file.name.startswith("Tagesabrechnung_WL_Bonn_2026-11-17_")
     assert txt_file.with_suffix(".ods").name == ods_file.name
+    # the download carries the same name as the archived copy
+    assert r.headers["content-disposition"] == f"attachment; filename={ods_file.name}"
 
     lines = txt_file.read_text(encoding="iso-8859-1").splitlines()
     assert lines[0] == (

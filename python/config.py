@@ -132,6 +132,11 @@ def abrechnungen_export_dir() -> str | None:
     return env("ABRECHNUNGEN_EXPORT_DIR")
 
 
+def abrechnungen_export_name() -> str:
+    """Shop short name in the export filenames (hard-coded `WL_Bonn` in the Java POS)."""
+    return env("ABRECHNUNGEN_EXPORT_NAME") or "WL_Bonn"
+
+
 # Java POS defaults (`config.properties`), overridable via `LEXWARE_<NAME>`.
 _LEXWARE_DEFAULTS = {
     "BELEGDATUM_FORMAT": "dd.MM.yyyy",

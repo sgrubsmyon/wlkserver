@@ -135,10 +135,9 @@ def export_abrechnung_ods(kind: Literal["tag", "monat", "jahr"], settlement_id: 
     """Fill Tages-/Monats-/Jahresabrechnung.ods for one settlement."""
     from ..business.template_export import export_settlement
 
-    data = export_settlement(session, kind, settlement_id)
-    names = {"tag": "Tagesabrechnung", "monat": "Monatsabrechnung", "jahr": "Jahresabrechnung"}
+    data, name = export_settlement(session, kind, settlement_id)
     return Response(
         content=data,
         media_type=ODS_MEDIA_TYPE,
-        headers={"Content-Disposition": f"attachment; filename={names[kind]}_{settlement_id}.ods"},
+        headers={"Content-Disposition": f"attachment; filename={name}.ods"},
     )

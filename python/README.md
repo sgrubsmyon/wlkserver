@@ -91,6 +91,9 @@ points here for the production setup.
 | `TSE_COMMISSIONING_LOG` | `python/tse_commissioning.jsonl` | JSONL file recording the TSE commissioning steps (no PINs/PUKs) |
 | `VAT_ROUNDING_METHOD` | `horizontal` | Receipt VAT rounding: `horizontal` (per position, Java POS) or `vertical` (per VAT rate, e-invoice compatible). Invalid values abort startup |
 | `DSFINVK_EXPORT_DIR` | unset | Root directory for the DSFinV-K export written after every Tagesabschluss; per year a `<year>/` folder collects appended CSVs, `index.xml`, the DTD and the TSE export tars. Unset means on-demand only |
+| `ABRECHNUNGEN_EXPORT_DIR` | unset | Root directory the settlement ODS exports are copied to on download: `Tagesabrechnungen/<year>/<MM Monat>/`, `Monatsabrechnungen/<year>/`, `Jahresabrechnungen/`. Unset means on-demand only |
+| `ABRECHNUNGEN_EXPORT_NAME` | `WL_Bonn` | Shop short name in the settlement export filenames (`Tagesabrechnung_WL_Bonn_2026-12-19_171231.0.ods`), hard-coded `WL_Bonn` in the Java POS |
+| `LEXWARE_<NAME>` | Java POS `config.properties` | Metadata of the Lexware import file written with each daily settlement export (`BELEGDATUM_FORMAT`, `BELEGNUMMERNKREIS`, `BUCHUNGSTEXT_*`, `SOLL_KONTO_*`, `HABEN_KONTO_*`, `STEUERSCHLUESSEL_*`, `KOSTENSTELLE_*`, `ZUSATZANGABEN`); defaults in `python/config.py`, see "Settlement exports" |
 | `RECEIPT_NAME`, `RECEIPT_PHONE`, `RECEIPT_URL` | `DSFINVK_NAME` / empty | Shop header printed on receipts and receipt PDFs |
 | `TSE_SERIAL`, `TSE_SIG_ALGO`, `TSE_ZEITFORMAT`, `TSE_PUBLIC_KEY` | from latest settlement row | Fallbacks for the TSE values on receipt PDFs/TSE QR before the first Tagesabschluss has stored them |
 | `RECEIPT_PDF_UPLOAD_ENABLED` | `1` | `0` disables the FTPS upload worker (also forced off in training and tests) |
@@ -234,6 +237,27 @@ the Java POS: `Z_KASSE_ID=YLUE036019`, `TAXONOMIE_VERSION=2.2`,
 `KASSE_SW_BRAND=Weltladenkasse`, `KASSE_BASISWAEH_CODE=EUR`). Unconfigured
 fields are exported empty. The column order, delimiters and number formatting
 are read from `python/assets/dsfinvk/index.xml`.
+
+## Settlement exports (ODS and Lexware)
+
+`GET /export/abrechnung/{tag|monat|jahr}/{id}/ods` fills
+`Tages-/Monats-/Jahresabrechnung.ods` from `VORLAGEN_DIR` and returns it with the
+filename `<title>_<ABRECHNUNGEN_EXPORT_NAME>_<YYYY-MM-DD_hhmmss.0>.ods` (local
+time of the settlement, like Java `Abrechnungen.export()`). A browser download
+cannot choose the folder, so the same file is also written to
+`ABRECHNUNGEN_EXPORT_DIR` (see the table above) when that variable is set: the
+server copy is the one to upload to Nextcloud or hand to the tax office.
+
+Daily settlements additionally get the import file of *Lexware Buchhaltung plus*
+next to the ODS (`<same name>.txt`, Java
+`AbrechnungenTag.writeLexwareCSVFile`): semicolon-separated, quoted text,
+decimal comma, ISO-8859-1, one header row, zero rows omitted. Rows are the card
+payments (`SUM(brutto) - SUM(bar_brutto)`), one revenue row per VAT rate and the
+cash takings (counted drawer minus the following "Tagesabschluss" balance). A VAT
+rate below 14 % counts as the reduced rate. Accounts, tax keys, booking texts,
+`Belegnummernkreis`, cost centres and the date format come from the `LEXWARE_*`
+environment variables; their defaults are the Java POS `config.properties` values
+(`config.lexware()` in `python/config.py`).
 
 ## Receipt PDFs (paperless)
 
