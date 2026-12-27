@@ -18,8 +18,15 @@ CREATE TABLE IF NOT EXISTS `user` (
     password_hash VARCHAR(255) NOT NULL,
     role VARCHAR(20) NOT NULL DEFAULT 'mitarbeiter',
     pref_theme VARCHAR(20) NULL DEFAULT 'light',
+    fontscale FLOAT NOT NULL DEFAULT 1,
+    sidebar_collapsed TINYINT(1) NOT NULL DEFAULT 0,
     active TINYINT(1) NOT NULL DEFAULT 1
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Accessibility settings for databases created before these columns existed
+-- (`IF NOT EXISTS` keeps this safe after the CREATE TABLE above).
+ALTER TABLE `user` ADD COLUMN IF NOT EXISTS fontscale FLOAT NOT NULL DEFAULT 1;
+ALTER TABLE `user` ADD COLUMN IF NOT EXISTS sidebar_collapsed TINYINT(1) NOT NULL DEFAULT 0;
 
 CREATE TABLE IF NOT EXISTS `anmeldung` (
     anmeldung_id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,

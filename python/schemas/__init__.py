@@ -529,6 +529,8 @@ class UserPublic(SQLModel):
     active: bool
     full_name: str | None = None
     pref_theme: str | None = None
+    fontscale: float = 1.0
+    sidebar_collapsed: bool = False
 
 
 # The per-device terminal data (the client's `TERMINAL_*` values). `sw_brand`

@@ -42,8 +42,12 @@ class PasswordChangePayload(BaseModel):
     new_password: str
 
 
-class ThemePayload(BaseModel):
-    pref_theme: str
+class PrefsPayload(BaseModel):
+    """Self-service preferences; every field is optional (partial update)."""
+
+    pref_theme: str | None = None
+    fontscale: float | None = None
+    sidebar_collapsed: bool | None = None
 
 
 # Failed-login throttling (in-memory; the API runs as a single worker).
@@ -151,11 +155,18 @@ def me(user: User = Depends(require_user)):
 
 
 @router.patch("/me", response_model=UserPublic)
-def update_me(payload: ThemePayload, session: SessionDep, user: User = Depends(require_user)):
-    """Self-service preferences (currently the preferred theme)."""
-    if payload.pref_theme not in ("light", "dark"):
-        raise HTTPException(status_code=422, detail="pref_theme must be 'light' or 'dark'")
-    user.pref_theme = payload.pref_theme
+def update_me(payload: PrefsPayload, session: SessionDep, user: User = Depends(require_user)):
+    """Update the own preferences: theme, font scale, sidebar state."""
+    if payload.pref_theme is not None:
+        if payload.pref_theme not in ("light", "dark"):
+            raise HTTPException(status_code=422, detail="pref_theme must be 'light' or 'dark'")
+        user.pref_theme = payload.pref_theme
+    if payload.fontscale is not None:
+        if not 0.5 <= payload.fontscale <= 3:
+            raise HTTPException(status_code=422, detail="fontscale must be between 0.5 and 3")
+        user.fontscale = payload.fontscale
+    if payload.sidebar_collapsed is not None:
+        user.sidebar_collapsed = payload.sidebar_collapsed
     session.add(user)
     session.commit()
     session.refresh(user)
