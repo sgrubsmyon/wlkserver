@@ -88,7 +88,8 @@ def lieferant_ids(token: str, name: str) -> list[int]:
 
 
 def artikel_seite(token: str, lieferant_id: int, offset: int) -> list[dict]:
-    return api_get("/artikel/", token, lieferant_id=lieferant_id,
+    # aktiv_only ist hier gewünscht; lieferbar spielt keine Rolle
+    return api_get("/artikel/", token, aktiv_only=True, lieferant_id=lieferant_id,
                    offset=offset, limit=PAGE_SIZE)
 
 
