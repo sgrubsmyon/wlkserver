@@ -29,6 +29,7 @@ ALIASES = {
     "globo": {"globo"},
     "wp": {"wp", "dwp", "weltpartner"},
     "frida": {"frida", "frida feeling"},
+    "ftc": {"ftc", "fairtrade center breisgau"},
 }
 
 BILD_TYPES = ("jpg", "png", "webp")
@@ -185,24 +186,37 @@ def wp_bild(art_nr: str) -> str | None:
     return f"{bild}{trenner}width=2048"  # Shopify liefert max. die Originalgröße
 
 
-def frida_bild(art_nr: str) -> str | None:
-    """JTL-Shop: die Suche nach der Artikelnummer leitet auf die Produktseite um."""
-    url = "https://www.fridafeeling.de/index.php?qs=" + urllib.parse.quote(art_nr)
+def _jtl_seite(basis: str, art_nr: str) -> str | None:
+    """HTML der Produktseite, auf die die JTL-Suche zur Artikelnummer umleitet."""
     try:
-        html = fetch(url).decode("utf-8", "replace")
+        html = fetch(f"{basis}/index.php?qs={urllib.parse.quote(art_nr)}").decode("utf-8", "replace")
     except urllib.error.HTTPError:
         return None
-    skus = {s.strip().casefold() for s in re.findall(r'itemprop="sku">([^<]+)', html)}
-    if art_nr.strip().casefold() not in skus:
-        return None  # Trefferliste oder kein Treffer, keine eindeutige Produktseite
-    og = re.search(r'og:image"\s+content="([^"]+)"', html)
-    if not og or "/media/image/product/" not in og.group(1):
+    # Trefferliste oder kein Treffer: og:image ist dann das Shop-Logo, kein Produktbild
+    return html if re.search(r'og:image"\s+content="[^"]*/media/image/product/', html) else None
+
+
+def frida_bild(art_nr: str) -> str | None:
+    """JTL-Shop: og:image in der größten Variante (/xl/ statt /lg/)."""
+    html = _jtl_seite("https://www.fridafeeling.de", art_nr)
+    skus = {s.strip().casefold() for s in re.findall(r'itemprop="sku">([^<]+)', html or "")}
+    if not html or art_nr.strip().casefold() not in skus:
         return None
-    return og.group(1).replace("/lg/", "/xl/")  # xl ist die größte Variante im Shop
+    return re.search(r'og:image"\s+content="([^"]+)"', html).group(1).replace("/lg/", "/xl/")
+
+
+def ftc_bild(art_nr: str) -> str | None:
+    """JTL-Shop, ohne SKU-Prüfung: Größenvarianten haben in unserer DB eigene Nummern
+    (z. B. 800-8103), im Shop steht aber nur die SKU des Elternartikels (800-8100);
+    die Suche trifft trotzdem eindeutig. Hier ist lg (1000x1000) das größte Bild,
+    xl nur das ungepolsterte Original.
+    """
+    html = _jtl_seite("https://www.fairtradecenter.info", art_nr)
+    return re.search(r'og:image"\s+content="([^"]+)"', html).group(1) if html else None
 
 
 BILD_FUNKTIONEN = {"ep": ep_bild, "gepa": gepa_bild, "globo": globo_bild, "wp": wp_bild,
-                   "frida": frida_bild}
+                   "frida": frida_bild, "ftc": ftc_bild}
 
 
 # --- Speichern -------------------------------------------------------------
