@@ -28,6 +28,7 @@ ALIASES = {
     "gepa": {"gepa", "gepa/and."},
     "globo": {"globo"},
     "wp": {"wp", "dwp", "weltpartner"},
+    "frida": {"frida", "frida feeling"},
 }
 
 BILD_TYPES = ("jpg", "png", "webp")
@@ -184,7 +185,24 @@ def wp_bild(art_nr: str) -> str | None:
     return f"{bild}{trenner}width=2048"  # Shopify liefert max. die Originalgröße
 
 
-BILD_FUNKTIONEN = {"ep": ep_bild, "gepa": gepa_bild, "globo": globo_bild, "wp": wp_bild}
+def frida_bild(art_nr: str) -> str | None:
+    """JTL-Shop: die Suche nach der Artikelnummer leitet auf die Produktseite um."""
+    url = "https://www.fridafeeling.de/index.php?qs=" + urllib.parse.quote(art_nr)
+    try:
+        html = fetch(url).decode("utf-8", "replace")
+    except urllib.error.HTTPError:
+        return None
+    skus = {s.strip().casefold() for s in re.findall(r'itemprop="sku">([^<]+)', html)}
+    if art_nr.strip().casefold() not in skus:
+        return None  # Trefferliste oder kein Treffer, keine eindeutige Produktseite
+    og = re.search(r'og:image"\s+content="([^"]+)"', html)
+    if not og or "/media/image/product/" not in og.group(1):
+        return None
+    return og.group(1).replace("/lg/", "/xl/")  # xl ist die größte Variante im Shop
+
+
+BILD_FUNKTIONEN = {"ep": ep_bild, "gepa": gepa_bild, "globo": globo_bild, "wp": wp_bild,
+                   "frida": frida_bild}
 
 
 # --- Speichern -------------------------------------------------------------
