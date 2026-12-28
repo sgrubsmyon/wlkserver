@@ -18,7 +18,7 @@ import urllib.request
 from pathlib import Path
 
 ENV_PATH = Path(__file__).resolve().parent.parent / "python" / ".env"
-UA = "Mozilla/5.0 (compatible; wlkserver-image-download)"
+UA = "wlkserver-image-download/1.0"  # kein Browser-UA: bingenheimersaatgut.de (Anubis) blockt die
 TIMEOUT = 30
 PAGE_SIZE = 100
 
@@ -31,6 +31,7 @@ ALIASES = {
     "frida": {"frida", "frida feeling"},
     "ftc": {"ftc", "fairtrade center breisgau"},
     "lul": {"l&l", "legal&lecker", "legal & lecker"},
+    "bingenheim": {"bingenheim", "bingenheimer saatgut", "bingenheimer saatgut ag"},
 }
 
 BILD_TYPES = ("jpg", "png", "webp")
@@ -231,8 +232,28 @@ def lul_bild(art_nr: str) -> str | None:
     return None
 
 
+def bsa_bild(art_nr: str) -> str | None:
+    """Bingenheimer Saatgut (Magento/GraphQL): Shop-SKU ist die reine Sortennummer.
+    Unsere DB führt zusätzlich den Verpackungscode des Handels (N, U, NSO) ohne die
+    Stückzahl der Verpackungseinheit, z. B. K61N statt K61N05.
+    """
+    basis = re.sub(r"[\s_]*(NSO|N|U|O)\d*$", "", art_nr.strip())
+    kandidaten = list(dict.fromkeys([art_nr.strip(), basis]))
+    query = ('{products(filter:{sku:{in:[%s]}},pageSize:5){items{sku image{url}}}}'
+             % ",".join(f'"{k}"' for k in kandidaten))
+    antwort = json.loads(fetch("https://www.bingenheimersaatgut.de/de/graphql", {"query": query}))
+    items = antwort["data"]["products"]["items"]
+    for kandidat in kandidaten:  # exakte Nummer vor der gekürzten probieren
+        for item in items:
+            if item["sku"].casefold() == kandidat.casefold() and item.get("image"):
+                # /cache/<hash>/ entfernen -> Originaldatei
+                return re.sub(r"/cache/[0-9a-f]+/", "/", item["image"]["url"])
+    return None
+
+
 BILD_FUNKTIONEN = {"ep": ep_bild, "gepa": gepa_bild, "globo": globo_bild, "wp": wp_bild,
-                   "frida": frida_bild, "ftc": ftc_bild, "lul": lul_bild}
+                   "frida": frida_bild, "ftc": ftc_bild, "lul": lul_bild,
+                   "bingenheim": bsa_bild}
 
 
 # --- Speichern -------------------------------------------------------------
