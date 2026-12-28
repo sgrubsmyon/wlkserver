@@ -19,3 +19,7 @@ exporte/
 
 # Settlement export archive (ABRECHNUNGEN_EXPORT_DIR)
 abrechnungen/
+
+bilder/
+
+kassenvergleich/
