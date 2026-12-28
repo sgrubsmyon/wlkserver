@@ -30,6 +30,7 @@ ALIASES = {
     "wp": {"wp", "dwp", "weltpartner"},
     "frida": {"frida", "frida feeling"},
     "ftc": {"ftc", "fairtrade center breisgau"},
+    "lul": {"l&l", "legal&lecker", "legal & lecker"},
 }
 
 BILD_TYPES = ("jpg", "png", "webp")
@@ -215,8 +216,23 @@ def ftc_bild(art_nr: str) -> str | None:
     return re.search(r'og:image"\s+content="([^"]+)"', html).group(1) if html else None
 
 
+def lul_bild(art_nr: str) -> str | None:
+    """Gambio-Shop: die Suche listet info_images, deren Dateiname mit der Artikelnummer
+    beginnt; original_images ist davon die größte Variante.
+    """
+    url = ("https://www.legalundlecker.de/advanced_search_result.php?keywords="
+           + urllib.parse.quote(art_nr))
+    html = fetch(url).decode("utf-8", "replace")
+    for name in dict.fromkeys(re.findall(r'images/product_images/info_images/([^"\']+)', html, re.I)):
+        # Dateiname beginnt mit der Artikelnummer, z. B. "LT574, Kapern in Meersalz.JPG"
+        if re.match(re.escape(art_nr.strip()) + r"(?![0-9A-Za-z])", name, re.I):
+            return ("https://www.legalundlecker.de/images/product_images/original_images/"
+                    + urllib.parse.quote(urllib.parse.unquote(name)))
+    return None
+
+
 BILD_FUNKTIONEN = {"ep": ep_bild, "gepa": gepa_bild, "globo": globo_bild, "wp": wp_bild,
-                   "frida": frida_bild, "ftc": ftc_bild}
+                   "frida": frida_bild, "ftc": ftc_bild, "lul": lul_bild}
 
 
 # --- Speichern -------------------------------------------------------------
