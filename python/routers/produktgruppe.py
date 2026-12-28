@@ -34,7 +34,7 @@ def read_produktgruppen(
     search_string: str = "",
     toplevel_id: int = 0, sub_id: int = 0, subsub_id: int = 0,
     produktgruppen_name: str = "",
-    offset: int = 0, limit: Annotated[int, Query(le=100)] = 100
+    offset: int = 0, limit: Annotated[int, Query(le=500)] = 100
     ) -> list[Produktgruppe]:
     """List product groups with filters and pagination."""
     selection = select(Produktgruppe)

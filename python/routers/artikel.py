@@ -13,6 +13,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Query, UploadFile
 from fastapi.responses import FileResponse
+from sqlalchemy import func
 from sqlmodel import select
 
 # from ..dependencies import get_token_header
@@ -141,6 +142,70 @@ def delete_artikel_bild(artikel_id: int, session: SessionDep):
     return {"message": "Bild deleted"}
 
 
+def _artikel_public(a: Artikel) -> ArtikelPublic:
+    """Add the joined product group, supplier and Pfand data to an article."""
+    return ArtikelPublic.model_validate(a, update={
+        "produktgruppen_name": a.produktgruppe.produktgruppen_name if a.produktgruppe else None,
+        "lieferant_name": a.lieferant.lieferant_name if a.lieferant else None,
+        "lieferant_kurzname": a.lieferant.lieferant_kurzname if a.lieferant else None,
+        "pfand_artikel_id": a.produktgruppe.pfand.artikel_id if a.produktgruppe and a.produktgruppe.pfand else None,
+        "pfand_wert": a.produktgruppe.pfand.artikel.vk_preis \
+            if a.produktgruppe and a.produktgruppe.pfand and \
+                a.produktgruppe.pfand.artikel else None
+    })
+
+
+def _search_conditions(search_string: str):
+    """One condition per term: every term must match one of the text fields."""
+    conditions = []
+    for term in search_string.split():
+        conditions.append(
+            Artikel.artikel_name.contains(term) |
+            Artikel.kurzname.contains(term) |
+            Artikel.artikel_nr.contains(term) |
+            Lieferant.lieferant_name.contains(term) |
+            Lieferant.lieferant_kurzname.contains(term) |
+            Artikel.barcode.contains(term) |
+            Artikel.herkunft.contains(term) |
+            Artikel.kommentare.contains(term)
+        )
+    return conditions
+
+
+# Sortable columns of the article table. The client sends the field name, so an
+# arbitrary attribute can never reach the query.
+ARTIKEL_SORT = {
+    "artikel_id": Artikel.artikel_id,
+    "artikel_nr": Artikel.artikel_nr,
+    "artikel_name": Artikel.artikel_name,
+    "kurzname": Artikel.kurzname,
+    "menge": Artikel.menge,
+    "einheit": Artikel.einheit,
+    "barcode": Artikel.barcode,
+    "herkunft": Artikel.herkunft,
+    "vpe": Artikel.vpe,
+    "setgroesse": Artikel.setgroesse,
+    "vk_preis": Artikel.vk_preis,
+    "empf_vk_preis": Artikel.empf_vk_preis,
+    "ek_rabatt": Artikel.ek_rabatt,
+    "ek_preis": Artikel.ek_preis,
+    "variabler_preis": Artikel.variabler_preis,
+    "sortiment": Artikel.sortiment,
+    "lieferbar": Artikel.lieferbar,
+    "beliebtheit": Artikel.beliebtheit,
+    "bestand": Artikel.bestand,
+    "bio": Artikel.bio,
+    "vegan": Artikel.vegan,
+    "kommentare": Artikel.kommentare,
+    "von": Artikel.von,
+    "bis": Artikel.bis,
+    "aktiv": Artikel.aktiv,
+    "produktgruppen_name": Produktgruppe.produktgruppen_name,
+    "lieferant_name": Lieferant.lieferant_name,
+    "lieferant_kurzname": Lieferant.lieferant_kurzname,
+}
+
+
 @router.get("/")
 def read_artikel(
     session: SessionDep, aktiv_only: bool = True,
@@ -160,17 +225,8 @@ def read_artikel(
     if aktiv_only:
         selection = selection.where(Artikel.aktiv == True)
     if search_string:
-        # Split the search string into space separated terms
-        search_terms = search_string.split()
-        # Each search term must be present in one of the searchable columns
-        for (term) in search_terms:
-            selection = selection.where(
-                Artikel.artikel_name.contains(term) |
-                Artikel.kurzname.contains(term) |
-                Artikel.artikel_nr.contains(term) |
-                Artikel.herkunft.contains(term) |
-                Artikel.barcode.contains(term)
-            )
+        for condition in _search_conditions(search_string):
+            selection = selection.where(condition)
     elif barcode:
         selection = selection.where(Artikel.barcode == barcode)
     elif artikel_nr and lieferant_id:
@@ -188,23 +244,43 @@ def read_artikel(
             selection = selection.where(
                 Artikel.artikel_name.contains(term) | Artikel.kurzname.contains(term))
     artikel = paginate(session, selection, offset, limit, Artikel.artikel_name, Artikel.lieferant_id)
-    
-    # Prepare the response
-    # (add data from the joined tables)
-    return_obj = []
-    for a in artikel:
-        obj = ArtikelPublic.model_validate(a, update={
-            "produktgruppen_name": a.produktgruppe.produktgruppen_name if a.produktgruppe else None,
-            "lieferant_name": a.lieferant.lieferant_name if a.lieferant else None,
-            "lieferant_kurzname": a.lieferant.lieferant_kurzname if a.lieferant else None,
-            "pfand_artikel_id": a.produktgruppe.pfand.artikel_id if a.produktgruppe and a.produktgruppe.pfand else None,
-            "pfand_wert": a.produktgruppe.pfand.artikel.vk_preis \
-                if a.produktgruppe and a.produktgruppe.pfand and \
-                    a.produktgruppe.pfand.artikel else None
-        })
-        return_obj.append(obj)
-    
-    return return_obj
+    return [_artikel_public(a) for a in artikel]
+
+
+@router.get("/uebersicht")
+def read_artikel_uebersicht(
+    session: SessionDep, aktiv_only: bool = True,
+    sortiment_only: bool = False,
+    search_string: str = "", produktgruppen_id: int = 0,
+    offset: int = 0, limit: Annotated[int, Query(le=100)] = 100,
+    order_by: str = "artikel_name", order_dir: str = "asc"
+    ) -> dict:
+    """One page of the article table plus the total count, for DataTables.
+
+    `search_string` and `produktgruppen_id` are combined here (the plain list
+    endpoint treats them as alternatives), so the client can search inside a
+    product group.
+    """
+    conditions = []
+    if aktiv_only:
+        conditions.append(Artikel.aktiv == True)
+    if sortiment_only:
+        conditions.append(Artikel.sortiment == True)
+    if produktgruppen_id:
+        conditions.append(Artikel.produktgruppen_id == produktgruppen_id)
+    conditions.extend(_search_conditions(search_string))
+
+    gesamt = session.exec(
+        select(func.count(Artikel.artikel_id))
+        .join(Produktgruppe).join(Lieferant).where(*conditions)
+    ).one()
+    column = ARTIKEL_SORT.get(order_by, Artikel.artikel_name)
+    direction = column.desc() if order_dir == "desc" else column.asc()
+    artikel = session.exec(
+        select(Artikel).join(Produktgruppe).join(Lieferant).where(*conditions)
+        .order_by(direction, Artikel.artikel_id).offset(offset).limit(limit)
+    ).all()
+    return {"artikel": [_artikel_public(a) for a in artikel], "gesamt": gesamt}
 
 
 @router.get("/{artikel_id}")
