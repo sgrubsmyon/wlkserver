@@ -30,7 +30,7 @@ ALIASES = {
     "wp": {"wp", "dwp", "weltpartner"},
     "frida": {"frida", "frida feeling"},
     "ftc": {"ftc", "fairtrade center breisgau"},
-    "lul": {"l&l", "legal&lecker", "legal & lecker"},
+    "lul": {"l&l", "legal&lecker", "legal & lecker", "lt", "libera terra", "ctm"},
     "bingenheim": {"bingenheim", "bingenheimer saatgut", "bingenheimer saatgut ag"},
 }
 
