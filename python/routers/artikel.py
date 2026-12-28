@@ -6,7 +6,9 @@ files next to the DB, keyed by article id and validated by magic bytes.
 """
 from datetime import datetime, timezone
 
+import importlib.util
 import os
+from functools import lru_cache
 from pathlib import Path
 
 from typing import Annotated
@@ -81,6 +83,44 @@ def _bild_extension(data: bytes) -> str | None:
     return None
 
 
+def _speichere_bild(artikel_id: int, data: bytes) -> None:
+    """Write a picture as `<artikel_id>.<ext>`, replacing other formats."""
+    folder = _bild_dir()
+    ext = _bild_extension(data)
+    if ext is None:
+        raise HTTPException(status_code=415, detail="Only JPEG, PNG or WebP pictures")
+    # Write next to the target and rename, so a failed upload never leaves half a file.
+    tmp = folder / f".{artikel_id}.tmp"
+    tmp.write_bytes(data)
+    os.replace(tmp, folder / f"{artikel_id}{ext}")
+    for other in BILD_TYPES:
+        if other != ext:
+            (folder / f"{artikel_id}{other}").unlink(missing_ok=True)
+
+
+@lru_cache
+def _download_images_module():
+    """The supplier shop lookups live in the standalone download script."""
+    path = Path(__file__).resolve().parents[2] / "scripts" / "download_images.py"
+    if not path.is_file():
+        raise HTTPException(status_code=503, detail="download_images.py not available")
+    spec = importlib.util.spec_from_file_location("wlk_download_images", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def _online_bild_funktion(artikel: Artikel):
+    """The shop lookup for the article's supplier, or None if there is no source."""
+    module = _download_images_module()
+    name = (artikel.lieferant.lieferant_name or "").strip().casefold() if artikel.lieferant else ""
+    kurzname = (artikel.lieferant.lieferant_kurzname or "").strip().casefold() if artikel.lieferant else ""
+    for key, aliases in module.ALIASES.items():
+        if name in aliases or (kurzname and kurzname in aliases):
+            return module.BILD_FUNKTIONEN[key]
+    return None
+
+
 def _link_bild(old_id: int, new_id: int) -> None:
     """Share the picture of a versioned article: a hardlink, not a copy."""
     if not config.images_dir():
@@ -113,20 +153,34 @@ def upload_artikel_bild(artikel_id: int, bild: UploadFile, session: SessionDep):
     """
     if not session.get(Artikel, artikel_id):
         raise HTTPException(status_code=404, detail="Artikel not found")
-    folder = _bild_dir()
     data = bild.file.read(MAX_BILD_BYTES + 1)
     if len(data) > MAX_BILD_BYTES:
         raise HTTPException(status_code=413, detail="Bild too large (max. 5 MB)")
-    ext = _bild_extension(data)
-    if ext is None:
-        raise HTTPException(status_code=415, detail="Only JPEG, PNG or WebP pictures")
-    # Write next to the target and rename, so a failed upload never leaves half a file.
-    tmp = folder / f".{artikel_id}.tmp"
-    tmp.write_bytes(data)
-    os.replace(tmp, folder / f"{artikel_id}{ext}")
-    for other in BILD_TYPES:
-        if other != ext:
-            (folder / f"{artikel_id}{other}").unlink(missing_ok=True)
+    _speichere_bild(artikel_id, data)
+    return {"bild": f"/artikel/{artikel_id}/bild"}
+
+
+@router.post("/{artikel_id}/bild/online")
+def download_artikel_bild(artikel_id: int, session: SessionDep):
+    """Fetch the picture from the supplier's online shop and store it.
+
+    Raises 400 when no shop lookup exists for the supplier, 404 when the shop
+    has no picture and 502 when the shop cannot be reached or parsed.
+    """
+    artikel = session.get(Artikel, artikel_id)
+    if not artikel:
+        raise HTTPException(status_code=404, detail="Artikel not found")
+    funktion = _online_bild_funktion(artikel)
+    if funktion is None:
+        raise HTTPException(status_code=400, detail="Keine Online-Bild-Quelle bekannt")
+    try:
+        url = funktion(artikel.artikel_nr)
+        data = _download_images_module().fetch(url) if url else b""
+    except Exception as fehler:  # the shops fail in many ways (HTTP, JSON, timeout)
+        raise HTTPException(status_code=502, detail=f"Online-Bildsuche fehlgeschlagen: {fehler}")
+    if not data:
+        raise HTTPException(status_code=404, detail="Kein Bild im Online-Shop gefunden")
+    _speichere_bild(artikel_id, data)
     return {"bild": f"/artikel/{artikel_id}/bild"}
 
 

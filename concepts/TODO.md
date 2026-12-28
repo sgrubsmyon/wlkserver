@@ -26,7 +26,7 @@
 - [x] Pfand models (Table, Public, Create, Update)
 - [x] Produktgruppe models (Base, Table, Public, Create, Update)
 - [x] Artikel models (Base, Table, Public, Create, Update) incl. nullable `bio`/`vegan` flags (migration `migrations/04_artikel_bio_vegan/`) and the nullable `kommentare` TEXT notes (migration `migrations/09_artikel_kommentare/`, shown read-only on the client's Bestellen page)
-- [x] Artikel pictures as files in `IMAGES_DIR` (not BLOBs): `GET`/`PUT`/`DELETE /artikel/{id}/bild`, JPEG/PNG/WebP checked by magic bytes, hardlink to the new id on versioning; no thumbnail/embedding in list responses yet
+- [x] Artikel pictures as files in `IMAGES_DIR` (not BLOBs): `GET`/`PUT`/`DELETE /artikel/{id}/bild`, JPEG/PNG/WebP checked by magic bytes, hardlink to the new id on versioning; `POST /artikel/{id}/bild/online` reuses the per-supplier lookups of `scripts/download_images.py` (unknown supplier 400, no hit 404, shop error 502); no thumbnail/embedding in list responses (2026-12-29)
 - [x] Rabattaktion models (Base, Table, Public, Create, Update)
 - [x] Verkauf models (Base, Table, Public, Create)
 - [x] VerkaufMwst models (Base, Table, Public, Create)
@@ -51,7 +51,7 @@
 
 ### Existing Router Functionality
 - [x] Artikel router - Full CRUD with advanced versioning logic; `GET /artikel/uebersicht` returns one server-side DataTable page plus `gesamt` (filters `aktiv_only`, `sortiment_only`, `search_string`, `produktgruppen_id`, `rekursiv`; whitelisted `order_by`/`order_dir`); `rekursiv` includes the articles of all subgroups; `search_string` also matches `lieferant_name`, `lieferant_kurzname`, `kommentare` and the exact `artikel_id` for numeric terms (2026-12-28)
-- [x] Client (`../wlkclient`): Artikel page with search over all text fields (incl. supplier and comments), a collapsible product-group tree (badge shows `n_artikel_rekursiv` when collapsed and `n_artikel` when expanded, clicking follows the same rule) in a scrollable themed box, server-side sortable/filterable/paginated DataTable (picture column with hover preview), shift multi-select and single/batch edit form with filterable product-group/supplier dropdowns; the result pages have a back button that restores the search term, expanded groups, table page and filters (2026-12-28)
+- [x] Client (`../wlkclient`): Artikel page with search over all text fields (incl. supplier and comments), a collapsible product-group tree (badge shows `n_artikel_rekursiv` when collapsed and `n_artikel` when expanded, clicking follows the same rule) in a scrollable themed box, server-side sortable/filterable/paginated DataTable (picture column with hover preview), shift multi-select and single/batch edit form with filterable product-group/supplier dropdowns; the single-article edit page shows the picture at 300 px (placeholder when missing) with "Bild online suchen", upload and camera capture; the result pages have a back button that restores the search term, expanded groups, table page and filters (2026-12-28/29)
 - [x] Lieferant router - Full CRUD with deactivation pattern
 - [x] Produktgruppe router - Full CRUD with deactivation pattern
 - [x] MwSt router - Admin-only CRUD (POST/PUT/PATCH/DELETE) + read
