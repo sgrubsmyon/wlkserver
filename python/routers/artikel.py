@@ -141,7 +141,9 @@ def read_artikel_bild(artikel_id: int):
     if path is None:
         raise HTTPException(status_code=404, detail="No picture for this artikel")
     # Starlette adds ETag/Last-Modified from the file and answers 304 itself.
-    return FileResponse(path, media_type=BILD_TYPES[path.suffix])
+    return FileResponse(
+        path, media_type=BILD_TYPES[path.suffix], headers={"Cache-Control": "no-store"}
+    )
 
 
 @router.put("/{artikel_id}/bild")
