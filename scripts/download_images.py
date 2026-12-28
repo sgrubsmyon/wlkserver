@@ -157,7 +157,11 @@ def globo_bild(art_nr: str) -> str | None:
 
 
 def wp_bild(art_nr: str) -> str | None:
-    """Shopify-Shop (weltpartner.de): Suggest liefert das Produkt samt Bild."""
+    """Shopify-Shop (weltpartner.de): Suggest liefert das Produkt samt Bild.
+
+    Bewusst nur der offene Endkundenshop: der Händler-Login-Shop
+    (shop.weltpartner.de) führt keine Artikel, die hier fehlen.
+    """
     query = urllib.parse.urlencode({
         "q": art_nr,
         "resources[type]": "product",
