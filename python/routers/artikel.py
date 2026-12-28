@@ -14,7 +14,7 @@ from typing import Annotated
 from fastapi import APIRouter, HTTPException, Query, UploadFile
 from fastapi.responses import FileResponse
 from sqlalchemy import func
-from sqlmodel import select
+from sqlmodel import Session, select
 
 # from ..dependencies import get_token_header
 
@@ -251,11 +251,26 @@ def read_artikel(
     return [_artikel_public(a) for a in artikel]
 
 
+def _gruppe_und_untergruppen(session: Session, produktgruppen_id: int) -> list[int]:
+    """The group itself plus its subgroups, using the (toplevel, sub, subsub) path."""
+    gruppe = session.get(Produktgruppe, produktgruppen_id)
+    if not gruppe:
+        raise HTTPException(status_code=404, detail="Produktgruppe not found")
+    if gruppe.subsub_id is not None:
+        return [produktgruppen_id]
+    selection = select(Produktgruppe.produktgruppen_id).where(
+        Produktgruppe.toplevel_id == gruppe.toplevel_id)
+    if gruppe.sub_id is not None:
+        selection = selection.where(Produktgruppe.sub_id == gruppe.sub_id)
+    return list(session.exec(selection).all())
+
+
 @router.get("/uebersicht")
 def read_artikel_uebersicht(
     session: SessionDep, aktiv_only: bool = True,
     sortiment_only: bool = False,
     search_string: str = "", produktgruppen_id: int = 0,
+    rekursiv: bool = False,
     offset: int = 0, limit: Annotated[int, Query(le=100)] = 100,
     order_by: str = "artikel_name", order_dir: str = "asc"
     ) -> dict:
@@ -263,7 +278,7 @@ def read_artikel_uebersicht(
 
     `search_string` and `produktgruppen_id` are combined here (the plain list
     endpoint treats them as alternatives), so the client can search inside a
-    product group.
+    product group. `rekursiv` also includes the articles of the subgroups.
     """
     conditions = []
     if aktiv_only:
@@ -271,7 +286,11 @@ def read_artikel_uebersicht(
     if sortiment_only:
         conditions.append(Artikel.sortiment == True)
     if produktgruppen_id:
-        conditions.append(Artikel.produktgruppen_id == produktgruppen_id)
+        if rekursiv:
+            conditions.append(Artikel.produktgruppen_id.in_(
+                _gruppe_und_untergruppen(session, produktgruppen_id)))
+        else:
+            conditions.append(Artikel.produktgruppen_id == produktgruppen_id)
     conditions.extend(_search_conditions(search_string))
 
     gesamt = session.exec(
