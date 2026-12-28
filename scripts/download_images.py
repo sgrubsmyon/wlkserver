@@ -8,7 +8,6 @@ Bereits vorhandene Bilder werden übersprungen; --test bricht nach 10 Bildern ab
 """
 import argparse
 import getpass
-import itertools
 import json
 import os
 import re
@@ -243,23 +242,26 @@ def main() -> int:
         return 1
 
     bild_funktion = BILD_FUNKTIONEN[args.lieferant]
-    offen = (a for a in alle_artikel(token, ids)
-             if (a["artikel_nr"] or "").strip() and not hat_bild(ordner, a["artikel_id"]))
+    offen = [a for a in alle_artikel(token, ids)
+             if (a["artikel_nr"] or "").strip() and not hat_bild(ordner, a["artikel_id"])]
+    if args.test:
+        offen = offen[:10]
     gespeichert = ohne_bild = 0
-    for a in itertools.islice(offen, 10 if args.test else None):
+    for nummer, a in enumerate(offen, 1):
         artikel_id, art_nr = a["artikel_id"], a["artikel_nr"].strip()
+        fortschritt = f"{artikel_id} {art_nr} (Artikel {nummer} von {len(offen)})"
         try:
             url = bild_funktion(art_nr)
             data = fetch(url) if url else b""
             if speichere(ordner, artikel_id, data):
                 gespeichert += 1
-                print(f"{artikel_id} {art_nr}: {url}")
+                print(f"{fortschritt}: {url}", flush=True)
             else:
                 ohne_bild += 1
-                print(f"{artikel_id} {art_nr}: kein Bild gefunden", file=sys.stderr)
+                print(f"{fortschritt}: kein Bild gefunden", file=sys.stderr)
         except Exception as fehler:  # ein Artikel darf den Lauf nicht abbrechen
             ohne_bild += 1
-            print(f"{artikel_id} {art_nr}: {fehler}", file=sys.stderr)
+            print(f"{fortschritt}: {fehler}", file=sys.stderr)
 
     print(f"Fertig: {gespeichert} Bilder gespeichert, {ohne_bild} ohne Bild.")
     return 0
