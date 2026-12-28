@@ -50,7 +50,7 @@
 - [x] Per-user auth enforcement on transaction endpoints (require_user enforced) - done
 
 ### Existing Router Functionality
-- [x] Artikel router - Full CRUD with advanced versioning logic; `GET /artikel/uebersicht` returns one server-side DataTable page plus `gesamt` (filters `aktiv_only`, `sortiment_only`, `search_string`, `produktgruppen_id`; whitelisted `order_by`/`order_dir`); `search_string` also matches `lieferant_name`, `lieferant_kurzname` and `kommentare` (2026-12-28)
+- [x] Artikel router - Full CRUD with advanced versioning logic; `GET /artikel/uebersicht` returns one server-side DataTable page plus `gesamt` (filters `aktiv_only`, `sortiment_only`, `search_string`, `produktgruppen_id`; whitelisted `order_by`/`order_dir`); `search_string` also matches `lieferant_name`, `lieferant_kurzname`, `kommentare` and the exact `artikel_id` for numeric terms (2026-12-28)
 - [x] Client (`../wlkclient`): Artikel page with search over all text fields (incl. supplier and comments), a collapsible product-group tree with `n_artikel` badges, server-side sortable/filterable/paginated DataTable (picture column with hover preview), shift multi-select and single/batch edit form with filterable product-group/supplier dropdowns (2026-12-28)
 - [x] Lieferant router - Full CRUD with deactivation pattern
 - [x] Produktgruppe router - Full CRUD with deactivation pattern

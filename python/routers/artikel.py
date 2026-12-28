@@ -156,10 +156,10 @@ def _artikel_public(a: Artikel) -> ArtikelPublic:
 
 
 def _search_conditions(search_string: str):
-    """One condition per term: every term must match one of the text fields."""
+    """One condition per term: every term must match one of the search fields."""
     conditions = []
     for term in search_string.split():
-        conditions.append(
+        condition = (
             Artikel.artikel_name.contains(term) |
             Artikel.kurzname.contains(term) |
             Artikel.artikel_nr.contains(term) |
@@ -169,6 +169,10 @@ def _search_conditions(search_string: str):
             Artikel.herkunft.contains(term) |
             Artikel.kommentare.contains(term)
         )
+        # A numeric term also matches the exact article id.
+        if term.isdigit():
+            condition = condition | (Artikel.artikel_id == int(term))
+        conditions.append(condition)
     return conditions
 
 
