@@ -38,6 +38,24 @@ def save(document) -> bytes:
     return buffer.getvalue()
 
 
+def row_text(row, column: int) -> str:
+    """Text of one ODS cell, expanding repeated and covered cells by column."""
+    index = 0
+    for cell in row.childNodes:
+        if cell.tagName not in ("table:table-cell", "table:covered-table-cell"):
+            continue
+        repeat = int(cell.getAttribute("numbercolumnsrepeated") or 1)
+        if index <= column < index + repeat:
+            return "".join(
+                node.data
+                for paragraph in cell.getElementsByType(P)
+                for node in paragraph.childNodes
+                if hasattr(node, "data")
+            ).strip()
+        index += repeat
+    return ""
+
+
 def _copy(element):
     """Deep-copy a node without dragging the whole document along.
 

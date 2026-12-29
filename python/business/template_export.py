@@ -21,7 +21,6 @@ from pathlib import Path
 from sqlmodel import select
 
 from odf.table import TableRow
-from odf.text import P
 
 from .. import config
 from ..models import (
@@ -42,6 +41,7 @@ from ..models import (
 from ..utils import ods
 from ..utils.times import local
 from .errors import NotFoundError
+from .fhz_import import fhz_layout
 from .cash_register import (
     COIN_DENOMINATIONS,
     NOTE_DENOMINATIONS,
@@ -84,40 +84,7 @@ def _money_label(value) -> str:
 
 def _row_text(row, column: int) -> str:
     """Text of one ODS cell, expanding repeated and covered cells by column."""
-    index = 0
-    for cell in row.childNodes:
-        if cell.tagName not in ("table:table-cell", "table:covered-table-cell"):
-            continue
-        repeat = int(cell.getAttribute("numbercolumnsrepeated") or 1)
-        if index <= column < index + repeat:
-            return "".join(
-                node.data
-                for paragraph in cell.getElementsByType(P)
-                for node in paragraph.childNodes
-                if hasattr(node, "data")
-            ).strip()
-        index += repeat
-    return ""
-
-
-def _fhz_layout(rows):
-    """Header row and the columns of the FHZ order template, found by label."""
-    for index, row in enumerate(rows[:60]):
-        labels = [_row_text(row, column) for column in range(30)]
-        folded = [label.casefold() for label in labels]
-        if not any("bestell" in label and "menge" in label for label in folded):
-            continue
-        supplier = next((i for i, label in enumerate(folded) if "lieferant" in label), None)
-        article = next(
-            (i for i, label in enumerate(folded) if "artikel" in label and "nummer" in label), None
-        )
-        quantity = next(
-            (i for i, label in enumerate(folded) if "bestell" in label and "menge" in label), None
-        )
-        name = next((i for i, label in enumerate(folded) if "bezeichnung" in label), None)
-        if None not in (supplier, article, quantity, name):
-            return index, labels, supplier, article, quantity, name
-    raise RuntimeError("FHZ template has no 'Bestellmenge' header row")
+    return ods.row_text(row, column)
 
 
 def _match_key(text) -> str:
@@ -140,19 +107,22 @@ def export_bestellung_fhz(session, bestell_nr: int) -> tuple[bytes, list[dict]]:
     _, rows = _order_details(session, bestell_nr, "FHZ")
     document, sheet = _writer("Bestellvorlage_FHZ.ods", model_row=0)
     table_rows = sheet.table.getElementsByType(TableRow)
-    header_row, labels, supplier_col, article_col, quantity_col, name_col = _fhz_layout(table_rows)
+    spalten = fhz_layout(table_rows)
+    header_row = spalten.header_row
+    labels = [_row_text(table_rows[header_row], column) for column in range(30)]
 
     by_number = {}
     by_supplier = {}
     for index, row in enumerate(table_rows[header_row + 1:], start=header_row + 1):
-        supplier = _match_key(_row_text(row, supplier_col))
-        artikel_nr = _match_key(_row_text(row, article_col))
+        supplier = _match_key(_row_text(row, spalten.lieferant))
+        artikel_nr = _match_key(_row_text(row, spalten.artikel_nr))
         if not artikel_nr:
             continue
         by_number.setdefault(artikel_nr, index)
         if supplier:
             by_supplier.setdefault((supplier, artikel_nr), index)
     sheet.model_row(next(iter(by_number.values()), header_row + 1))
+
 
     missing, missing_details = [], []
     for detail, artikel, _, lieferant in rows:
@@ -167,7 +137,7 @@ def export_bestellung_fhz(session, bestell_nr: int) -> tuple[bytes, list[dict]]:
             missing.append({"artikel_nr": artikel.artikel_nr, "artikel_name": artikel.artikel_name})
             missing_details.append((artikel, lieferant))
         else:
-            sheet.set(position, quantity_col, detail.stueckzahl)
+            sheet.set(position, spalten.bestellmenge, detail.stueckzahl)
 
     if missing:
         # Drop the template's trailing repeated empty rows so the table follows
@@ -186,9 +156,9 @@ def export_bestellung_fhz(session, bestell_nr: int) -> tuple[bytes, list[dict]]:
             if label:
                 sheet.set(start + 2, column, label)
         for offset, (artikel, lieferant) in enumerate(missing_details):
-            sheet.set(start + 3 + offset, supplier_col, lieferant.lieferant_kurzname if lieferant else None)
-            sheet.set(start + 3 + offset, article_col, artikel.artikel_nr)
-            sheet.set(start + 3 + offset, name_col, artikel.artikel_name)
+            sheet.set(start + 3 + offset, spalten.lieferant, lieferant.lieferant_kurzname if lieferant else None)
+            sheet.set(start + 3 + offset, spalten.artikel_nr, artikel.artikel_nr)
+            sheet.set(start + 3 + offset, spalten.name, artikel.artikel_name)
 
     return ods.save(document), missing
 

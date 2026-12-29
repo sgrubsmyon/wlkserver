@@ -52,7 +52,8 @@ def _write_fhz_template(path):
     document = OpenDocumentSpreadsheet()
     table = Table(name="Sheet1")
     header = TableRow()
-    labels = {3: "Lieferant", 4: "Artikel- nummer", 6: "Bezeichnung", 17: "Bestell- menge (Stk.)"}
+    labels = {3: "Lieferant", 4: "Artikel- nummer", 6: "Bezeichnung", 7: "Einheit",
+              17: "Bestell- menge (Stk.)"}
     for column in range(20):
         cell = TableCell(valuetype="string")
         if column in labels:
@@ -65,7 +66,7 @@ def _write_fhz_template(path):
         row = TableRow()
         for column in range(20):
             cell = TableCell(valuetype="string")
-            value = {3: supplier, 4: number, 6: name}.get(column)
+            value = {3: supplier, 4: number, 6: name, 7: "250", 8: "g", 9: "Beutel"}.get(column)
             if isinstance(value, tuple):
                 for part in value:
                     cell.addElement(P(text=part))
