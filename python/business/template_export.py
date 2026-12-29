@@ -41,7 +41,7 @@ from ..models import (
 from ..utils import ods
 from ..utils.times import local
 from .errors import NotFoundError
-from .fhz_import import fhz_layout
+from .fhz_import import fhz_layout, match_key
 from .cash_register import (
     COIN_DENOMINATIONS,
     NOTE_DENOMINATIONS,
@@ -87,16 +87,6 @@ def _row_text(row, column: int) -> str:
     return ods.row_text(row, column)
 
 
-def _match_key(text) -> str:
-    """Letters and digits only, so supplier labels match despite line breaks.
-
-    The FHZ template spells its suppliers freely ("Welt\\nPartner", "Fairkauf
-    Handelsk.", "Sonnenglas"), so the label is compared with the supplier name and
-    short name of the shop database without spaces and punctuation.
-    """
-    return "".join(ch for ch in (text or "").casefold() if ch.isalnum())
-
-
 def export_bestellung_fhz(session, bestell_nr: int) -> tuple[bytes, list[dict]]:
     """Fill `Bestellvorlage_FHZ.ods` and report articles missing from it.
 
@@ -114,8 +104,8 @@ def export_bestellung_fhz(session, bestell_nr: int) -> tuple[bytes, list[dict]]:
     by_number = {}
     by_supplier = {}
     for index, row in enumerate(table_rows[header_row + 1:], start=header_row + 1):
-        supplier = _match_key(_row_text(row, spalten.lieferant))
-        artikel_nr = _match_key(_row_text(row, spalten.artikel_nr))
+        supplier = match_key(_row_text(row, spalten.lieferant))
+        artikel_nr = match_key(_row_text(row, spalten.artikel_nr))
         if not artikel_nr:
             continue
         by_number.setdefault(artikel_nr, index)
@@ -126,9 +116,9 @@ def export_bestellung_fhz(session, bestell_nr: int) -> tuple[bytes, list[dict]]:
 
     missing, missing_details = [], []
     for detail, artikel, _, lieferant in rows:
-        keys = {_match_key(lieferant.lieferant_name if lieferant else None),
-                _match_key(lieferant.lieferant_kurzname if lieferant else None)}
-        artikel_nr = _match_key(artikel.artikel_nr)
+        keys = {match_key(lieferant.lieferant_name if lieferant else None),
+                match_key(lieferant.lieferant_kurzname if lieferant else None)}
+        artikel_nr = match_key(artikel.artikel_nr)
         position = next(
             (by_supplier[(key, artikel_nr)] for key in keys if (key, artikel_nr) in by_supplier),
             by_number.get(artikel_nr),

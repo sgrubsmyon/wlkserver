@@ -11,14 +11,305 @@ removed in the following issue; `gestrichen` exposes that marker early.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
-from decimal import Decimal, InvalidOperation
+from dataclasses import dataclass, field
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 
 from odf.style import Style, TextProperties
 from odf.table import TableRow
 from odf.text import P, Span
+from sqlalchemy import func
+from sqlalchemy.orm import selectinload
+from sqlmodel import select
 
+from ..models import Artikel, Lieferant
 from ..utils import ods
+
+CENT = Decimal("0.01")
+
+UNVERAENDERT = "unveraendert"
+GEAENDERT = "geaendert"
+NEU = "neu"
+KONFLIKT = "konflikt"
+AUSLISTEN = "auslisten"
+IGNORIERT = "ignoriert"
+
+# GEPA mini chocolate packs are a giveaway: the FHZ price is the purchase price
+# plus this markup (Java `preisaenderung.specialTreatment`).
+SONDERFALL_AUFSCHLAG = {"8901827": Decimal("2.40"), "8901828": Decimal("2.40")}
+
+
+def match_key(text) -> str:
+    """Letters and digits only, so supplier labels match despite line breaks.
+
+    The FHZ template spells its suppliers freely ("Welt\\nPartner", "Fairkauf
+    Handelsk.", "Sonnenglas"), so the label is compared with the supplier name and
+    short name of the shop database without spaces and punctuation.
+    """
+    return "".join(ch for ch in (text or "").casefold() if ch.isalnum())
+
+
+def _decimal(value) -> Decimal | None:
+    if value is None or value == "":
+        return None
+    return Decimal(str(value))
+
+
+def _gleich(a, b) -> bool:
+    """Value comparison that ignores the float/Decimal difference."""
+    if a is None or b is None:
+        return a is b or (a in (None, "") and b in (None, ""))
+    if isinstance(a, str) or isinstance(b, str):
+        return a == b
+    try:
+        return Decimal(str(a)) == Decimal(str(b))
+    except InvalidOperation:
+        return a == b
+
+
+@dataclass
+class Aenderung:
+    """One field the import would write."""
+
+    feld: str
+    alt: object
+    neu: object
+
+
+@dataclass
+class FhzPlanZeile:
+    """What the import would do with one template row."""
+
+    zeile: int
+    status: str
+    artikel_nr: str
+    artikel_name: str
+    lieferant: str
+    lieferant_id: int | None = None
+    produktgruppen_id: int | None = None
+    gruppe: tuple[str, ...] = ()
+    artikel_id: int | None = None
+    aenderungen: list[Aenderung] = field(default_factory=list)
+    hinweise: list[str] = field(default_factory=list)
+
+
+def _setgroesse(artikel: Artikel | None) -> int:
+    return max(1, artikel.setgroesse or 1) if artikel is not None else 1
+
+
+def _preise(zeile: FhzZeile, artikel: Artikel | None) -> tuple[Decimal | None, Decimal | None]:
+    """Recommended price of the pack and our price per piece."""
+    preis = _decimal(zeile.preis)
+    if preis is None:
+        return None, None
+    aufschlag = SONDERFALL_AUFSCHLAG.get(match_key(zeile.artikel_nr))
+    empfohlen = preis
+    if aufschlag is not None:
+        preis = preis + aufschlag
+    setgroesse = _setgroesse(artikel)
+    je_stueck = preis if setgroesse == 1 else (preis / setgroesse).quantize(CENT, rounding=ROUND_HALF_UP)
+    return empfohlen, je_stueck
+
+
+def _aenderungen(zeile: FhzZeile, artikel: Artikel) -> tuple[list[Aenderung], list[str]]:
+    """Field diff of one template row against the stored article."""
+    aenderungen: list[Aenderung] = []
+    hinweise: list[str] = []
+
+    empfohlen, je_stueck = _preise(zeile, artikel)
+    if empfohlen is None:
+        hinweise.append("Kein Preis in der Vorlage")
+    else:
+        if not _gleich(artikel.empf_vk_preis, empfohlen):
+            aenderungen.append(Aenderung("empf_vk_preis", artikel.empf_vk_preis, float(empfohlen)))
+        if not _gleich(artikel.vk_preis, je_stueck):
+            aenderungen.append(Aenderung("vk_preis", artikel.vk_preis, float(je_stueck)))
+
+    if zeile.vpe is not None and not _gleich(artikel.vpe, zeile.vpe):
+        aenderungen.append(Aenderung("vpe", artikel.vpe, zeile.vpe))
+
+    if zeile.herkunft and zeile.herkunft != (artikel.herkunft or ""):
+        aenderungen.append(Aenderung("herkunft", artikel.herkunft, zeile.herkunft))
+
+    if zeile.einheit in ("g", "ml"):
+        setgroesse = _setgroesse(artikel)
+        menge = zeile.menge / setgroesse if zeile.menge is not None else None
+        if menge is not None and not _gleich(artikel.menge, menge):
+            aenderungen.append(Aenderung("menge", artikel.menge, menge))
+        if not _gleich(artikel.einheit, zeile.einheit):
+            aenderungen.append(Aenderung("einheit", artikel.einheit, zeile.einheit))
+    elif zeile.einheit == "St.":
+        if artikel.einheit not in (None, "", "St."):
+            aenderungen.append(Aenderung("einheit", artikel.einheit, "St."))
+            hinweise.append("Artikel wird jetzt stückweise geführt, Menge bitte prüfen")
+    else:
+        hinweise.append("Einheit fehlt in der Vorlage")
+
+    if zeile.name and match_key(zeile.name) != match_key(artikel.artikel_name):
+        hinweise.append(f"Vorlagenname weicht ab: {zeile.name}")
+    if zeile.nicht_lieferbar and artikel.lieferbar:
+        aenderungen.append(Aenderung("lieferbar", artikel.lieferbar, False))
+    return aenderungen, hinweise
+
+
+def _kandidaten(session, zeilen: list[FhzZeile]) -> list[Artikel]:
+    """Active articles whose number appears in the template (the match key)."""
+    zahlen = {zeile.artikel_nr.casefold() for zeile in zeilen}
+    return list(session.exec(
+        select(Artikel)
+        .where(Artikel.aktiv == True, func.lower(Artikel.artikel_nr).in_(zahlen))  # noqa: E712
+        .options(selectinload(Artikel.lieferant))
+    ).all())
+
+
+def plan_import(session, zeilen: list[FhzZeile]) -> list[FhzPlanZeile]:
+    """What the import would change, one entry per template row (no writes).
+
+    Rows are matched like the order export: supplier label plus article number,
+    falling back to the article number alone. Duplicate numbers inside the
+    template only block the affected rows; the rest keeps going.
+    """
+    lieferanten = {}
+    for lieferant in session.exec(select(Lieferant)).all():
+        lieferanten.setdefault(match_key(lieferant.lieferant_name), lieferant)
+        lieferanten.setdefault(match_key(lieferant.lieferant_kurzname), lieferant)
+
+    by_supplier, by_number = {}, {}
+    for artikel in _kandidaten(session, zeilen):
+        nummer = match_key(artikel.artikel_nr)
+        by_number.setdefault(nummer, artikel)
+        if artikel.lieferant is not None:
+            by_supplier.setdefault((match_key(artikel.lieferant.lieferant_name), nummer), artikel)
+            by_supplier.setdefault((match_key(artikel.lieferant.lieferant_kurzname), nummer), artikel)
+
+    doppelt: dict[str, list[FhzZeile]] = {}
+    for zeile in zeilen:
+        doppelt.setdefault(match_key(zeile.artikel_nr), []).append(zeile)
+
+    plan: list[FhzPlanZeile] = []
+    for zeile in zeilen:
+        nummer = match_key(zeile.artikel_nr)
+        planzeile = FhzPlanZeile(
+            zeile=zeile.zeile,
+            status=UNVERAENDERT,
+            artikel_nr=zeile.artikel_nr,
+            artikel_name=zeile.name,
+            lieferant=zeile.lieferant,
+            lieferant_id=lieferanten[match_key(zeile.lieferant)].lieferant_id
+            if match_key(zeile.lieferant) in lieferanten else None,
+            gruppe=zeile.gruppe,
+        )
+
+        gruppe = doppelt.get(nummer, [])
+        if len(gruppe) > 1:
+            gleich = all(
+                (other.lieferant, other.name, other.menge, other.einheit, other.vpe, other.preis)
+                == (zeile.lieferant, zeile.name, zeile.menge, zeile.einheit, zeile.vpe, zeile.preis)
+                for other in gruppe
+            )
+            if gleich and zeile is not gruppe[0]:
+                planzeile.status = IGNORIERT
+                planzeile.hinweise.append("Doppelte Zeile, identisch - wird übersprungen")
+                plan.append(planzeile)
+                continue
+            if not gleich:
+                planzeile.status = KONFLIKT
+                planzeile.hinweise.append("Artikel-Nr. kommt mehrfach in der Vorlage vor")
+                plan.append(planzeile)
+                continue
+
+        artikel = by_supplier.get((match_key(zeile.lieferant), nummer)) or by_number.get(nummer)
+        if artikel is not None:
+            planzeile.artikel_id = artikel.artikel_id
+            planzeile.produktgruppen_id = artikel.produktgruppen_id
+            planzeile.artikel_name = artikel.artikel_name
+            if zeile.gestrichen:
+                planzeile.hinweise.append(zeile.anmerkungen or "in der Vorlage durchgestrichen")
+                if artikel.beliebtheit == -1:
+                    planzeile.hinweise.append("Bereits ausgelistet")
+                else:
+                    planzeile.status = AUSLISTEN
+                    planzeile.aenderungen.append(Aenderung("beliebtheit", artikel.beliebtheit, -1))
+            else:
+                planzeile.aenderungen, diffs_hinweise = _aenderungen(zeile, artikel)
+                planzeile.hinweise.extend(diffs_hinweise)
+                if planzeile.aenderungen:
+                    planzeile.status = GEAENDERT
+            plan.append(planzeile)
+            continue
+
+        # Unknown article: the FHZ added it, or the number is a typo.
+        if zeile.gestrichen:
+            planzeile.status = IGNORIERT
+            planzeile.hinweise.append(
+                (zeile.anmerkungen or "in der Vorlage durchgestrichen") + " - nicht angelegt")
+        elif any("pfand" in teil.casefold() for teil in zeile.gruppe):
+            planzeile.status = IGNORIERT
+            planzeile.hinweise.append("Pfandartikel - eigenes Pfandsystem")
+        else:
+            planzeile.status = NEU
+            empfohlen, je_stueck = _preise(zeile, None)
+            if zeile.menge is not None and zeile.einheit in ("g", "ml"):
+                planzeile.aenderungen.append(Aenderung("menge", None, zeile.menge))
+            if zeile.einheit:
+                planzeile.aenderungen.append(Aenderung("einheit", None, zeile.einheit))
+            if zeile.vpe is not None:
+                planzeile.aenderungen.append(Aenderung("vpe", None, zeile.vpe))
+            if zeile.herkunft:
+                planzeile.aenderungen.append(Aenderung("herkunft", None, zeile.herkunft))
+            if empfohlen is not None:
+                planzeile.aenderungen.append(Aenderung("empf_vk_preis", None, float(empfohlen)))
+            if je_stueck is not None:
+                planzeile.aenderungen.append(Aenderung("vk_preis", None, float(je_stueck)))
+            if planzeile.lieferant_id is None:
+                planzeile.hinweise.append("Lieferant unbekannt - bitte auswählen")
+            planzeile.hinweise.append("Produktgruppe: " + " › ".join(zeile.gruppe))
+        plan.append(planzeile)
+    return plan
+
+
+def apply_plan(session, zeilen: list[FhzZeile], freigaben: dict[int, dict]) -> list[dict]:
+    """Write the approved template rows and report what happened.
+
+    `freigaben` maps the template row number to its decision; an entry may carry
+    `lieferant_id`/`produktgruppen_id` for new articles. Rows without an entry
+    are left alone, so a preview can be approved selectively.
+    """
+    # Reuse the API's versioning path: price changes create a new article row.
+    from ..routers.artikel import create_artikel, update_artikel
+    from ..schemas import ArtikelCreate, ArtikelUpdate
+
+    ergebnisse = []
+    for eintrag in plan_import(session, zeilen):
+        entscheidung = freigaben.get(eintrag.zeile)
+        if entscheidung is None or eintrag.status in (UNVERAENDERT, KONFLIKT, IGNORIERT):
+            continue
+        ergebnis = {"zeile": eintrag.zeile, "artikel_nr": eintrag.artikel_nr}
+        try:
+            if eintrag.status == AUSLISTEN:
+                update_artikel(eintrag.artikel_id, ArtikelUpdate(beliebtheit=-1), session)
+                ergebnis |= {"status": "ausgelistet", "artikel_id": eintrag.artikel_id}
+            elif eintrag.status == GEAENDERT:
+                felder = {aenderung.feld: aenderung.neu for aenderung in eintrag.aenderungen}
+                update_artikel(eintrag.artikel_id, ArtikelUpdate(**felder), session)
+                ergebnis |= {"status": "aktualisiert", "artikel_id": eintrag.artikel_id}
+            elif eintrag.status == NEU:
+                lieferant_id = entscheidung.get("lieferant_id") or eintrag.lieferant_id
+                produktgruppen_id = entscheidung.get("produktgruppen_id") or eintrag.produktgruppen_id
+                if lieferant_id is None or produktgruppen_id is None:
+                    raise ValueError("Lieferant und Produktgruppe sind für neue Artikel nötig")
+                felder = {aenderung.feld: aenderung.neu for aenderung in eintrag.aenderungen}
+                neu = create_artikel(ArtikelCreate(
+                    artikel_nr=eintrag.artikel_nr,
+                    artikel_name=eintrag.artikel_name,
+                    lieferant_id=lieferant_id,
+                    produktgruppen_id=produktgruppen_id,
+                    **felder,
+                ), session)
+                ergebnis |= {"status": "angelegt", "artikel_id": neu.artikel_id}
+        except Exception as error:  # one broken row must not stop the import
+            ergebnis |= {"status": "fehler", "fehler": str(error)}
+        ergebnisse.append(ergebnis)
+    return ergebnisse
 
 
 @dataclass(frozen=True)
