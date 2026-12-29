@@ -321,6 +321,41 @@ def _gruppe_und_untergruppen(session: Session, produktgruppen_id: int) -> list[i
     return list(session.exec(selection).all())
 
 
+def zaehle_neu(session: Session, produktgruppen_id: int, lieferant_id: int) -> None:
+    """Recount `n_artikel`/`n_artikel_rekursiv` for the group, its parents and the supplier.
+
+    Same values the client shows as badges in the product group tree, cached in
+    the DB so the tree does not count on every request.
+    """
+    gruppe = session.get(Produktgruppe, produktgruppen_id)
+    gruppen = [gruppe]
+    if gruppe and gruppe.sub_id is not None:
+        gruppen.append(session.exec(select(Produktgruppe).where(
+            Produktgruppe.toplevel_id == gruppe.toplevel_id,
+            Produktgruppe.sub_id.is_(None))).first())
+        if gruppe.subsub_id is not None:
+            gruppen.append(session.exec(select(Produktgruppe).where(
+                Produktgruppe.toplevel_id == gruppe.toplevel_id,
+                Produktgruppe.sub_id == gruppe.sub_id,
+                Produktgruppe.subsub_id.is_(None))).first())
+    for g in gruppen:
+        if g is None:
+            continue
+        g.n_artikel = session.exec(select(func.count(Artikel.artikel_id)).where(
+            Artikel.produktgruppen_id == g.produktgruppen_id,
+            Artikel.aktiv == True)).one()
+        g.n_artikel_rekursiv = session.exec(select(func.count(Artikel.artikel_id)).where(
+            Artikel.produktgruppen_id.in_(_gruppe_und_untergruppen(session, g.produktgruppen_id)),
+            Artikel.aktiv == True)).one()
+        session.add(g)
+
+    lieferant = session.get(Lieferant, lieferant_id)
+    if lieferant:
+        lieferant.n_artikel = session.exec(select(func.count(Artikel.artikel_id)).where(
+            Artikel.lieferant_id == lieferant_id, Artikel.aktiv == True)).one()
+        session.add(lieferant)
+
+
 @router.get("/uebersicht")
 def read_artikel_uebersicht(
     session: SessionDep, aktiv_only: bool = True,
@@ -403,6 +438,7 @@ def create_artikel(artikel: ArtikelCreate, session: SessionDep):
     new_artikel.aktiv = True
 
     session.add(new_artikel)
+    zaehle_neu(session, new_artikel.produktgruppen_id, new_artikel.lieferant_id)
     session.commit()
     session.refresh(new_artikel)
     new_artikel = ArtikelPublic.model_validate(new_artikel, update={
@@ -431,6 +467,7 @@ def delete_artikel_intern(artikel_id: int, session: SessionDep):
     artikel.aktiv = False
     artikel.bis = datetime.now(timezone.utc)
     session.add(artikel)
+    zaehle_neu(session, artikel.produktgruppen_id, artikel.lieferant_id)
     session.commit()
     session.refresh(artikel) # needed, or returned article will be empty
     return artikel

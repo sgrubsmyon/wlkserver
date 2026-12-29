@@ -71,6 +71,11 @@ def import_artikel_from_csv(content: str, session: Session) -> List[Artikel]:
         )
         session.add(artikel)
         created.append(artikel)
+    # Imported rows land in the model default group/supplier, so their counters
+    # have to be recounted as well.
+    from ..routers.artikel import zaehle_neu
+    for produktgruppen_id, lieferant_id in {(a.produktgruppen_id, a.lieferant_id) for a in created}:
+        zaehle_neu(session, produktgruppen_id, lieferant_id)
     session.commit()
     for a in created:
         session.refresh(a)
