@@ -1,7 +1,7 @@
 # Database schema
 
 Canonical DDL: [`deployment/create_db.sql`](../deployment/create_db.sql) - the
-Java POS `../git/mysql/generateDB.sql` plus migrations 01-09 (UTC `TIMESTAMP`
+Java POS `../git/mysql/generateDB.sql` plus migrations 01-11 (UTC `TIMESTAMP`
 columns, user accounts and `user_id` attribution, the voucher counter,
 `artikel.bio`/`vegan`/`kommentare`, no legacy `training_*` tables). `deployment/README.md`
 explains how to create the database; `migrations/` upgrades an existing one.
@@ -180,7 +180,7 @@ Articles; a price-relevant edit creates a new row and deactivates the old one.
 | `artikel_nr` | `VARCHAR(30)` | NOT NULL |
 | `artikel_name` | `VARCHAR(180)` | NOT NULL |
 | `kurzname` | `VARCHAR(50)` | default NULL |
-| `menge` | `DECIMAL(8,5)` | default NULL |
+| `menge` | `DECIMAL(11,5)` | default NULL |
 | `einheit` | `VARCHAR(10)` | default NULL |
 | `barcode` | `VARCHAR(30)` | default NULL |
 | `herkunft` | `VARCHAR(100)` | default NULL |

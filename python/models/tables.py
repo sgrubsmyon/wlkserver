@@ -89,7 +89,7 @@ class ArtikelBase(SQLModel):
     artikel_nr: str = Field(max_length=30, nullable=False)
     artikel_name: str = Field(max_length=180, nullable=False)
     kurzname: str | None = Field(max_length=50, default=None)
-    menge: float | None = Field(sa_column=DECIMAL(precision=8, scale=5), default=None, ge=0)
+    menge: float | None = Field(sa_column=DECIMAL(precision=11, scale=5), default=None, ge=0)
     einheit: str | None = Field(max_length=10, default=None)
     barcode: str | None = Field(max_length=30, default=None)
     herkunft: str | None = Field(max_length=100, default=None)
