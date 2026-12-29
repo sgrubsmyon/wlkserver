@@ -121,16 +121,13 @@ def _escpos_line(text, *, bold: bool = False, font_a: bool = False) -> bytes:
 
 
 def _format_menge(menge, einheit) -> str:
-    """`formatMengeForOutput`: 1800 g -> "1.8 kg", short values stay in g/ml."""
+    """`formatMengeForOutput`: the stored amount is already in g/ml."""
     try:
         value = _dec(menge)
     except (ArithmeticError, ValueError):
         return ""
     if value <= 0:
         return ""
-    if einheit in ("g", "ml") and value >= 1000:
-        value /= 1000
-        einheit = "kg" if einheit == "g" else "l"
     return f"{_unify(value)} {einheit or ''}".strip()
 
 

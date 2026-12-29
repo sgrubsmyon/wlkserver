@@ -3,6 +3,7 @@ from datetime import date, datetime
 from typing import Literal, Optional
 
 from sqlmodel import Field, SQLModel
+from pydantic import model_validator
 
 from ..models.tables import (
     ArtikelBase,
@@ -14,6 +15,7 @@ from ..models.tables import (
     VerkaufDetailsBase,
     VerkaufMwstBase,
 )
+from ..utils.einheiten import ist_kilo, normalisiere, normalisiere_einheit
 
 
 # For reading
@@ -84,6 +86,11 @@ class ProduktgruppeCreate(ProduktgruppeBase):
     mwst_id: int
     pfand_id: int | None = None
 
+    @model_validator(mode="after")
+    def _einheit(self):
+        self.std_einheit = normalisiere_einheit(self.std_einheit)
+        return self
+
 
 # For updating product groups
 class ProduktgruppeUpdate(SQLModel):
@@ -95,6 +102,12 @@ class ProduktgruppeUpdate(SQLModel):
     subsub_id: int | None = None
     produktgruppen_name: str | None = None
     std_einheit: str | None = None
+
+    @model_validator(mode="after")
+    def _einheit(self):
+        if "std_einheit" in self.model_fields_set:
+            self.std_einheit = normalisiere_einheit(self.std_einheit)
+        return self
 
 
 # For reading articles
@@ -117,6 +130,14 @@ class ArtikelPublic(ArtikelBase):
 class ArtikelCreate(ArtikelBase):
     produktgruppen_id: int
     lieferant_id: int
+
+    @model_validator(mode="after")
+    def _einheiten(self):
+        if ist_kilo(self.einheit):
+            if self.menge is None:
+                raise ValueError("kg/l lässt sich nur zusammen mit einer Menge in g/ml umrechnen")
+            self.menge, self.einheit = normalisiere(self.menge, self.einheit)
+        return self
 
 
 # For updating articles
@@ -145,6 +166,14 @@ class ArtikelUpdate(SQLModel):
     bio: bool | None = None
     vegan: bool | None = None
     kommentare: str | None = None
+
+    @model_validator(mode="after")
+    def _einheiten(self):
+        if ist_kilo(self.einheit):
+            if self.menge is None:
+                raise ValueError("kg/l lässt sich nur zusammen mit einer Menge in g/ml umrechnen")
+            self.menge, self.einheit = normalisiere(self.menge, self.einheit)
+        return self
 
 
 # For reading

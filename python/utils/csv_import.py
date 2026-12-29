@@ -15,6 +15,7 @@ from ..models import (
     Bestellung,
     BestellungDetails,
 )
+from .einheiten import normalisiere
 from .validation import ensure_non_negative, ensure_range
 
 
@@ -49,12 +50,13 @@ def import_artikel_from_csv(content: str, session: Session) -> List[Artikel]:
         for field in ("menge", "vk_preis", "empf_vk_preis", "ek_preis"):
             ensure_non_negative(_float(row.get(field)), field)
         ensure_range(_float(row.get("ek_rabatt")), 0, 1, "ek_rabatt")
+        menge, einheit = normalisiere(_float(row.get("menge")), row.get("einheit"))
         artikel = Artikel(
             artikel_nr=row.get("artikel_nr") or row.get("nr") or "",
             artikel_name=row.get("artikel_name") or row.get("name") or "",
             kurzname=row.get("kurzname") or row.get("shortname"),
-            menge=_float(row.get("menge")),
-            einheit=row.get("einheit"),
+            menge=menge,
+            einheit=einheit,
             barcode=row.get("barcode"),
             herkunft=row.get("herkunft"),
             vpe=_int(row.get("vpe")),

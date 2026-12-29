@@ -23,6 +23,7 @@ from sqlmodel import select
 
 from ..models import Artikel, Lieferant
 from ..utils import ods
+from ..utils.einheiten import normalisiere
 
 CENT = Decimal("0.01")
 
@@ -555,14 +556,16 @@ def parse_fhz_template(data: bytes) -> list[FhzZeile]:
             gruppe = _gruppe(gruppe, lauf)
             lauf = []
         vpe = _zahl(cells.get(spalten.vpe)) if spalten.vpe is not None else None
+        menge, einheit = normalisiere(
+            _zahl(cells.get(spalten.menge)), text(cells, spalten.einheit))
         zeilen.append(FhzZeile(
             zeile=index + 1,
             gruppe=gruppe,
             lieferant=lieferant,
             artikel_nr=artikel_nr,
             name=name,
-            menge=_zahl(cells.get(spalten.menge)),
-            einheit=text(cells, spalten.einheit),
+            menge=menge,
+            einheit=einheit or "",
             verpackung=text(cells, spalten.verpackung),
             herkunft=text(cells, spalten.herkunft),
             vpe=int(vpe) if vpe is not None else None,
