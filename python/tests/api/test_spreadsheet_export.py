@@ -48,7 +48,7 @@ def _write_template(path):
 
 
 def _write_fhz_template(path):
-    """FHZ-like template: one header row and two article rows."""
+    """FHZ-like template: one header row and article rows; supplier labels vary."""
     document = OpenDocumentSpreadsheet()
     table = Table(name="Sheet1")
     header = TableRow()
@@ -59,12 +59,17 @@ def _write_fhz_template(path):
             cell.addElement(P(text=labels[column]))
         header.addElement(cell)
     table.addElement(header)
-    for supplier, number, name in (("A1", "A1", "Artikel A1"),):
+    # The supplier of A2 is written in two paragraphs, like in the real template.
+    for supplier, number, name in (("A1", "A1", "Artikel A1"),
+                                   (("WeltPartner", "Partner"), "A2", "Artikel A2")):
         row = TableRow()
         for column in range(20):
             cell = TableCell(valuetype="string")
             value = {3: supplier, 4: number, 6: name}.get(column)
-            if value:
+            if isinstance(value, tuple):
+                for part in value:
+                    cell.addElement(P(text=part))
+            elif value:
                 cell.addElement(P(text=value))
             row.addElement(cell)
         table.addElement(row)
@@ -189,25 +194,32 @@ def test_bestellung_ods_export(client, session, templates):
 def test_fhz_ods_export_writes_quantity_and_lists_missing(client, session, templates):
     a1 = _seed_artikel(session, "A1")
     a2 = _seed_artikel(session, "A2")
+    lieferant = session.get(Lieferant, a2.lieferant_id)
+    lieferant.lieferant_name = "WeltPartner"
+    lieferant.lieferant_kurzname = "wp"
+    a3 = _seed_artikel(session, "A3")
     order = _seed_order(session, a1, typ="FHZ", stueckzahl=5)
     session.add(BestellungDetails(bestell_nr=order.bestell_nr, typ="FHZ", position=2,
                                   artikel_id=a2.artikel_id, stueckzahl=7))
+    session.add(BestellungDetails(bestell_nr=order.bestell_nr, typ="FHZ", position=3,
+                                  artikel_id=a3.artikel_id, stueckzahl=9))
     session.commit()
     _write_fhz_template(templates / "Bestellvorlage_FHZ.ods")
 
     r = client.get(f"/export/bestellung/{order.bestell_nr}/ods?typ=FHZ")
     assert r.status_code == 200
     assert _cells(r.content, 1)[17][1] == "5"  # A1 quantity in its template row
+    assert _cells(r.content, 2)[17][1] == "7"  # A2 found despite the multi-line supplier
     missing = json.loads(unquote(r.headers["x-missing-articles"]))
-    assert missing == [{"artikel_nr": "A2", "artikel_name": "Artikel A2"}]
+    assert missing == [{"artikel_nr": "A3", "artikel_name": "Artikel A3"}]
 
-    assert _cells(r.content, 2)[0][0] == ""  # separator row
-    assert _cells(r.content, 3)[0][0] == "Nicht gefundene Artikel:"
-    assert _cells(r.content, 4)[3][0] == "Lieferant"  # copied header row
-    row = _cells(r.content, 5)
-    assert row[3][0] == "A2"
-    assert row[4][0] == "A2"
-    assert row[6][0] == "Artikel A2"
+    assert _cells(r.content, 3)[0][0] == ""  # separator row
+    assert _cells(r.content, 4)[0][0] == "Nicht gefundene Artikel:"
+    assert _cells(r.content, 5)[3][0] == "Lieferant"  # copied header row
+    row = _cells(r.content, 6)
+    assert row[3][0] == "A3"
+    assert row[4][0] == "A3"
+    assert row[6][0] == "Artikel A3"
 
 
 def test_inventur_ods_export(client, session, templates):

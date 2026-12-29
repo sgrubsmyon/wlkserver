@@ -120,30 +120,49 @@ def _fhz_layout(rows):
     raise RuntimeError("FHZ template has no 'Bestellmenge' header row")
 
 
+def _match_key(text) -> str:
+    """Letters and digits only, so supplier labels match despite line breaks.
+
+    The FHZ template spells its suppliers freely ("Welt\\nPartner", "Fairkauf
+    Handelsk.", "Sonnenglas"), so the label is compared with the supplier name and
+    short name of the shop database without spaces and punctuation.
+    """
+    return "".join(ch for ch in (text or "").casefold() if ch.isalnum())
+
+
 def export_bestellung_fhz(session, bestell_nr: int) -> tuple[bytes, list[dict]]:
     """Fill `Bestellvorlage_FHZ.ods` and report articles missing from it.
 
     The template already contains every article. Only the `Bestellmenge` cell of
-    the row matching supplier and article number is written.
+    the matching row is written: supplier name plus article number, falling back
+    to the article number alone, which is unique in the template.
     """
     _, rows = _order_details(session, bestell_nr, "FHZ")
     document, sheet = _writer("Bestellvorlage_FHZ.ods", model_row=0)
     table_rows = sheet.table.getElementsByType(TableRow)
     header_row, labels, supplier_col, article_col, quantity_col, name_col = _fhz_layout(table_rows)
 
-    positions = {}
+    by_number = {}
+    by_supplier = {}
     for index, row in enumerate(table_rows[header_row + 1:], start=header_row + 1):
-        supplier = _row_text(row, supplier_col).casefold()
-        artikel_nr = _row_text(row, article_col).casefold()
-        if supplier and artikel_nr:
-            positions.setdefault((supplier, artikel_nr), index)
-    sheet.model_row(next(iter(positions.values()), header_row + 1))
+        supplier = _match_key(_row_text(row, supplier_col))
+        artikel_nr = _match_key(_row_text(row, article_col))
+        if not artikel_nr:
+            continue
+        by_number.setdefault(artikel_nr, index)
+        if supplier:
+            by_supplier.setdefault((supplier, artikel_nr), index)
+    sheet.model_row(next(iter(by_number.values()), header_row + 1))
 
     missing, missing_details = [], []
     for detail, artikel, _, lieferant in rows:
-        supplier = lieferant.lieferant_kurzname if lieferant else None
-        key = ((supplier or "").casefold(), (artikel.artikel_nr or "").casefold())
-        position = positions.get(key)
+        keys = {_match_key(lieferant.lieferant_name if lieferant else None),
+                _match_key(lieferant.lieferant_kurzname if lieferant else None)}
+        artikel_nr = _match_key(artikel.artikel_nr)
+        position = next(
+            (by_supplier[(key, artikel_nr)] for key in keys if (key, artikel_nr) in by_supplier),
+            by_number.get(artikel_nr),
+        )
         if position is None:
             missing.append({"artikel_nr": artikel.artikel_nr, "artikel_name": artikel.artikel_name})
             missing_details.append((artikel, lieferant))
