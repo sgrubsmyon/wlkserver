@@ -13,6 +13,9 @@
 --     Rechnung; real invoices will be a separate feature)
 --   * base units are g/ml; `artikel.menge` is DECIMAL(11,5)
 --   * FHZ price import: `fhz_vorlage_zeile` snapshot and `fhz_produktgruppe` map
+--   * user display preferences (`fontscale`, `sidebar_collapsed`)
+--   * `terminal` table (client device with hashed token) and the
+--     `terminal_id` attribution columns on `verkauf` / `tse_transaction`
 --
 -- WARNING: drops and recreates the databases `kasse` and `kasse_training`!
 --
@@ -23,26 +26,39 @@ CREATE DATABASE kasse CHARACTER SET utf8 COLLATE utf8_general_ci;
 USE kasse;
 
 CREATE TABLE `user` (
-    user_id INTEGER(10) UNSIGNED NOT NULL AUTO_INCREMENT,
+    user_id INT NOT NULL AUTO_INCREMENT,
     username VARCHAR(50) NOT NULL UNIQUE,
     full_name VARCHAR(50) DEFAULT NULL,
     password_hash VARCHAR(255) NOT NULL,
     role VARCHAR(20) NOT NULL DEFAULT 'mitarbeiter', -- admin | mitarbeiter
-    pref_theme VARCHAR(20) DEFAULT NULL,             -- light | dark
+    pref_theme VARCHAR(20) DEFAULT 'light',          -- light | dark
     fontscale FLOAT NOT NULL DEFAULT 1,              -- root font size factor
     sidebar_collapsed BOOLEAN NOT NULL DEFAULT FALSE,
     active BOOLEAN NOT NULL DEFAULT TRUE,
     PRIMARY KEY (user_id)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE anmeldung (
-    anmeldung_id INTEGER(10) UNSIGNED NOT NULL AUTO_INCREMENT,
-    user_id INTEGER(10) UNSIGNED NOT NULL,
+    anmeldung_id INT NOT NULL AUTO_INCREMENT,
+    user_id INT NOT NULL,
     login_time TIMESTAMP NOT NULL,
     logout_time TIMESTAMP NULL DEFAULT NULL,
     PRIMARY KEY (anmeldung_id),
     FOREIGN KEY (user_id) REFERENCES `user`(user_id)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- One row per client device; only the SHA-256 hash of its token is stored.
+CREATE TABLE terminal (
+    terminal_id INT NOT NULL AUTO_INCREMENT,
+    name VARCHAR(50) NOT NULL,
+    dsfinvk_terminal_id VARCHAR(50) DEFAULT NULL,
+    brand VARCHAR(50) DEFAULT NULL,
+    modell VARCHAR(50) DEFAULT NULL,
+    seriennr VARCHAR(50) DEFAULT NULL,
+    token_hash VARCHAR(64) DEFAULT NULL,
+    PRIMARY KEY (terminal_id),
+    UNIQUE KEY uq_terminal_token (token_hash)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE lieferant (
     lieferant_id INTEGER(10) UNSIGNED NOT NULL AUTO_INCREMENT,
@@ -141,10 +157,12 @@ CREATE TABLE verkauf (
     storno_von INTEGER(10) UNSIGNED DEFAULT NULL,
     ec_zahlung BOOLEAN NOT NULL DEFAULT FALSE,
     kunde_gibt DECIMAL(13,2) DEFAULT NULL,
-    user_id INTEGER(10) UNSIGNED DEFAULT NULL,
+    user_id INT DEFAULT NULL,
+    terminal_id INT DEFAULT NULL,
     PRIMARY KEY (beleg_nr),
     FOREIGN KEY (storno_von) REFERENCES verkauf(beleg_nr),
-    FOREIGN KEY (user_id) REFERENCES `user`(user_id)
+    FOREIGN KEY (user_id) REFERENCES `user`(user_id),
+    FOREIGN KEY (terminal_id) REFERENCES terminal(terminal_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8;
 CREATE TABLE verkauf_pdf (
     beleg_nr INTEGER(10) UNSIGNED NOT NULL,
@@ -192,7 +210,7 @@ CREATE TABLE kassenstand (
     entnahme BOOLEAN NOT NULL DEFAULT FALSE,
     beleg_nr INTEGER(10) UNSIGNED DEFAULT NULL,
     kommentar VARCHAR(70),
-    user_id INTEGER(10) UNSIGNED DEFAULT NULL,
+    user_id INT DEFAULT NULL,
     PRIMARY KEY (kassenstand_id),
     FOREIGN KEY (beleg_nr) REFERENCES verkauf(beleg_nr),
     FOREIGN KEY (user_id) REFERENCES `user`(user_id)
@@ -203,7 +221,7 @@ CREATE TABLE anzahlung (
     datum TIMESTAMP NOT NULL,
     anzahlung_in_beleg_nr INTEGER(10) UNSIGNED NOT NULL,
     aufloesung_in_beleg_nr INTEGER(10) UNSIGNED DEFAULT NULL,
-    user_id INTEGER(10) UNSIGNED DEFAULT NULL,
+    user_id INT DEFAULT NULL,
     PRIMARY KEY (anzahlung_id),
     FOREIGN KEY (anzahlung_in_beleg_nr) REFERENCES verkauf(beleg_nr),
     FOREIGN KEY (aufloesung_in_beleg_nr) REFERENCES verkauf(beleg_nr),
@@ -226,7 +244,7 @@ CREATE TABLE gutschein (
     gutschein_in_vd_id INTEGER(10) UNSIGNED DEFAULT NULL,
     einloesung_in_vd_id INTEGER(10) UNSIGNED DEFAULT NULL,
     restbetrag DECIMAL(13,2) NOT NULL,
-    user_id INTEGER(10) UNSIGNED DEFAULT NULL,
+    user_id INT DEFAULT NULL,
     PRIMARY KEY (gutschein_id),
     FOREIGN KEY (gutschein_in_vd_id) REFERENCES verkauf_details(vd_id),
     FOREIGN KEY (einloesung_in_vd_id) REFERENCES verkauf_details(vd_id),
@@ -261,7 +279,7 @@ CREATE TABLE abrechnung_tag (
     beleg_nr_von INTEGER(10) UNSIGNED NOT NULL,
     beleg_nr_bis INTEGER(10) UNSIGNED NOT NULL,
     last_tse_sig_counter INTEGER(10) DEFAULT NULL,
-    user_id INTEGER(10) UNSIGNED DEFAULT NULL,
+    user_id INT DEFAULT NULL,
     PRIMARY KEY (id),
     FOREIGN KEY (kassenstand_id) REFERENCES kassenstand(kassenstand_id),
     FOREIGN KEY (beleg_nr_von) REFERENCES verkauf(beleg_nr),
@@ -295,7 +313,7 @@ CREATE TABLE zaehlprotokoll (
     zeitpunkt TIMESTAMP NOT NULL,
     kommentar TEXT NOT NULL,
     aktiv BOOLEAN NOT NULL DEFAULT TRUE,
-    user_id INTEGER(10) UNSIGNED DEFAULT NULL,
+    user_id INT DEFAULT NULL,
     PRIMARY KEY (id),
     FOREIGN KEY (abrechnung_tag_id) REFERENCES abrechnung_tag(id),
     FOREIGN KEY (user_id) REFERENCES `user`(user_id)
@@ -369,7 +387,7 @@ CREATE TABLE bestellung (
     bestell_datum TIMESTAMP NOT NULL,
     jahr YEAR NOT NULL DEFAULT 2000,
     kw TINYINT(2) UNSIGNED NOT NULL DEFAULT 1,
-    user_id INTEGER(10) UNSIGNED DEFAULT NULL,
+    user_id INT DEFAULT NULL,
     PRIMARY KEY (bestell_nr, typ),
     FOREIGN KEY (user_id) REFERENCES `user`(user_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8;
@@ -396,11 +414,13 @@ CREATE TABLE tse_transaction (
     signature_base64 VARCHAR(512) DEFAULT NULL,
     tse_error TINYTEXT DEFAULT NULL,
     process_data VARCHAR(65) DEFAULT NULL,
-    user_id INTEGER(10) UNSIGNED DEFAULT NULL,
+    user_id INT DEFAULT NULL,
+    terminal_id INT DEFAULT NULL,
     PRIMARY KEY (transaction_id),
     -- If planning to use method `getTransactionByTxNumber()`, can also create index on column `transaction_number`
     FOREIGN KEY (beleg_nr) REFERENCES verkauf(beleg_nr),
-    FOREIGN KEY (user_id) REFERENCES `user`(user_id)
+    FOREIGN KEY (user_id) REFERENCES `user`(user_id),
+    FOREIGN KEY (terminal_id) REFERENCES terminal(terminal_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8;
 -- tx start and end times are prepared in format '2021-01-17T19:13:45.000+01:00' in Java,
 --     so they have a fixed length of 29 chars
