@@ -48,6 +48,8 @@ PURPOSE = {
     "bestellung": "Orders (LM/KHW/FHZ) and inventory counts (IVT).",
     "bestellung_details": "Order positions.",
     "tse_transaction": "Local log of TSE transactions (signature, counter, process data).",
+    "fhz_vorlage_zeile": "Article rows of the last applied FHZ price list (delisting snapshot).",
+    "fhz_produktgruppe": "Learned mapping of an FHZ block path to our product group.",
 }
 
 INTRO = """# Database schema

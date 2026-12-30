@@ -503,6 +503,32 @@ class Anmeldung(SQLModel, table=True):
     user: "User" = Relationship(back_populates="anmeldungen")
 
 
+class FhzVorlageZeile(SQLModel, table=True):
+    """Article rows of the last applied FHZ price list.
+
+    An article that is in here but missing from the next issue was dropped by
+    the FHZ without being struck through first; it gets delisted then.
+    """
+
+    __tablename__ = "fhz_vorlage_zeile"
+
+    id: int | None = Field(default=None, primary_key=True)
+    artikel_id: int | None = Field(default=None, foreign_key="artikel.artikel_id")
+    lieferant: str | None = Field(max_length=100, default=None)
+    artikel_nr: str = Field(max_length=30, nullable=False)
+    name: str | None = Field(max_length=180, default=None)
+    gesehen_am: datetime = Field(sa_column=Column(TIMESTAMP, nullable=False))
+
+
+class FhzProduktgruppe(SQLModel, table=True):
+    """Learned mapping of an FHZ block path ("Kaffee › Länderkaffees") to our group."""
+
+    __tablename__ = "fhz_produktgruppe"
+
+    fhz_gruppe: str = Field(max_length=255, primary_key=True)
+    produktgruppen_id: int = Field(foreign_key="produktgruppe.produktgruppen_id", nullable=False)
+
+
 # Bestell-Typen like the Java POS: LM = Lebensmittel (order), KHW =
 # Kunsthandwerk (order), IVT = Inventur (the order tables hold a stock count).
 BESTELLUNG_TYPEN = ("LM", "KHW", "IVT", "FHZ")

@@ -98,7 +98,7 @@ to every caller.
 | `/zaehlprotokoll` | Cash count protocols (attached to a settlement) |
 | `/bestellung` | Orders and inventory counts with positions |
 | `/tse` | TSE status, commissioning/preflight/unblock, transaction lifecycle, exports |
-| `/import`, `/export` | CSV import (articles, orders) and exports (articles, orders, inventory, settlement, DSFinV-K zip, filled ODS templates for orders, inventory and settlements) |
+| `/import`, `/export` | CSV import (articles, orders) and exports (articles, orders, inventory, settlement, DSFinV-K zip, filled ODS templates for orders, inventory and settlements); `POST /import/fhz/vorschau` and `/import/fhz/anwenden` read an FHZ price list (preview plan, then the approved rows) |
 | `/users` | Admin user management, deactivation, password reset |
 | `/training` | Training-mode status and reset (sandbox database) |
 

@@ -64,6 +64,8 @@ hand.
 - [`bestellung`](#bestellung) - Orders (LM/KHW/FHZ) and inventory counts (IVT).
 - [`bestellung_details`](#bestellung_details) - Order positions.
 - [`tse_transaction`](#tse_transaction) - Local log of TSE transactions (signature, counter, process data).
+- [`fhz_vorlage_zeile`](#fhz_vorlage_zeile) - Article rows of the last applied FHZ price list (delisting snapshot).
+- [`fhz_produktgruppe`](#fhz_produktgruppe) - Learned mapping of an FHZ block path to our product group.
 
 ## user
 
@@ -624,6 +626,38 @@ Local log of TSE transactions (signature, counter, process data).
 - `PRIMARY KEY (transaction_id)`
 - `FOREIGN KEY (beleg_nr) REFERENCES verkauf(beleg_nr)`
 - `FOREIGN KEY (user_id) REFERENCES user(user_id)`
+
+## fhz_vorlage_zeile
+
+Article rows of the last applied FHZ price list (delisting snapshot).
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | `INTEGER(10) UNSIGNED` | NOT NULL, auto increment |
+| `artikel_id` | `INTEGER(10) UNSIGNED` | default NULL |
+| `lieferant` | `VARCHAR(100)` | default NULL |
+| `artikel_nr` | `VARCHAR(30)` | NOT NULL |
+| `name` | `VARCHAR(180)` | default NULL |
+| `gesehen_am` | `TIMESTAMP` | NOT NULL |
+
+**Keys and references**
+
+- `PRIMARY KEY (id)`
+- `FOREIGN KEY (artikel_id) REFERENCES artikel(artikel_id)`
+
+## fhz_produktgruppe
+
+Learned mapping of an FHZ block path to our product group.
+
+| Column | Type | Notes |
+|---|---|---|
+| `fhz_gruppe` | `VARCHAR(255)` | NOT NULL |
+| `produktgruppen_id` | `INTEGER(10) UNSIGNED` | NOT NULL |
+
+**Keys and references**
+
+- `PRIMARY KEY (fhz_gruppe)`
+- `FOREIGN KEY (produktgruppen_id) REFERENCES produktgruppe(produktgruppen_id)`
 
 ## Upgrading an existing database
 

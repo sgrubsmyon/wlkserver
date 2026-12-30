@@ -19,7 +19,7 @@ from python.business.fhz_import import (
     parse_fhz_template,
     plan_import,
 )
-from python.models import Artikel, Lieferant, Mwst, Produktgruppe
+from python.models import Artikel, FhzProduktgruppe, FhzVorlageZeile, Lieferant, Mwst, Produktgruppe
 
 HEADER = {1: "Bio", 2: "vegan (v)", 3: "Lieferant", 4: "Artikel- nummer", 5: "x",
           6: "Bezeichnung", 7: "Einheit", 10: "Herkunftsland", 11: "VPE",
@@ -100,7 +100,7 @@ def test_plan_reports_price_change_and_new_article(session, gelaende, tmp_path):
                 8: "g", 11: "6", 12: 15.0}, False),
     ])
 
-    plan = plan_import(session, zeilen)
+    plan = plan_import(session, zeilen).zeilen
 
     geaendert, neu = plan
     assert geaendert.status == GEAENDERT
@@ -120,7 +120,7 @@ def test_plan_keeps_unchanged_rows_and_divides_sets(session, gelaende, tmp_path)
                 8: "g", 11: "6", 12: 12.5}, False),
     ])
 
-    (eintrag,) = plan_import(session, zeilen)
+    (eintrag,) = plan_import(session, zeilen).zeilen
 
     assert eintrag.status == UNVERAENDERT
     assert eintrag.aenderungen == []
@@ -133,7 +133,7 @@ def test_plan_marks_struck_article_for_delisting(session, gelaende, tmp_path):
                 8: "g", 11: "5", 12: 25.99, 21: "nicht mehr im Sortiment"}, True),
     ])
 
-    (eintrag,) = plan_import(session, zeilen)
+    (eintrag,) = plan_import(session, zeilen).zeilen
 
     assert eintrag.status == AUSLISTEN
     assert len(eintrag.aenderungen) == 1
@@ -149,7 +149,7 @@ def test_plan_blocks_only_conflicting_duplicates(session, gelaende, tmp_path):
         (None, {3: "EP", 4: "A1", 6: "Artikel A1", 7: "1", 8: "St.", 12: 4.0}, False),
     ])
 
-    plan = plan_import(session, zeilen)
+    plan = plan_import(session, zeilen).zeilen
 
     assert [eintrag.status for eintrag in plan] == [KONFLIKT, KONFLIKT]
 
@@ -163,7 +163,7 @@ def test_apply_writes_price_version_and_delisting(session, gelaende, tmp_path):
         (None, {3: "EP", 4: "KO2-13-002", 6: "Artikel KO2-13-002", 7: "1000",
                 8: "g", 11: "5", 12: 25.99, 21: "nicht mehr im Sortiment"}, True),
     ])
-    plan = plan_import(session, zeilen)
+    plan = plan_import(session, zeilen).zeilen
 
     ergebnisse = apply_plan(session, zeilen, {eintrag.zeile: {} for eintrag in plan})
 
@@ -186,7 +186,7 @@ def test_apply_creates_new_article_with_chosen_group(session, gelaende, tmp_path
         (None, {3: "EP", 4: "NEU-1", 6: "Neuer Kaffee", 7: "500", 8: "g",
                 11: "6", 12: 15.0}, False),
     ])
-    (eintrag,) = plan_import(session, zeilen)
+    (eintrag,) = plan_import(session, zeilen).zeilen
     assert eintrag.status == NEU
 
     ergebnisse = apply_plan(session, zeilen, {eintrag.zeile: {
@@ -217,7 +217,7 @@ def test_plan_ignores_pfand_rows(session, gelaende, tmp_path):
         (None, {3: "EP", 4: "PFAND1", 6: "Pfand: Flasche 1 l", 7: "1"}, False),
     ])
 
-    (eintrag,) = plan_import(session, zeilen)
+    (eintrag,) = plan_import(session, zeilen).zeilen
 
     assert eintrag.status == IGNORIERT
 
@@ -228,7 +228,52 @@ def test_plan_does_not_create_struck_articles(session, gelaende, tmp_path):
                 12: 2.0, 21: "nicht mehr im Sortiment"}, True),
     ])
 
-    (eintrag,) = plan_import(session, zeilen)
+    (eintrag,) = plan_import(session, zeilen).zeilen
 
     assert eintrag.status == IGNORIERT
     assert "nicht angelegt" in eintrag.hinweise[-1]
+
+
+def test_snapshot_reports_and_delists_vanished_articles(session, gelaende, tmp_path):
+    artikel = _artikel(session, gelaende, "A1", preis=3.0, menge=None, einheit="St.")
+    zeilen = _template(tmp_path, [
+        (None, {3: "EP", 4: "A1", 6: "Artikel A1", 7: "1", 8: "St.", 12: 3.0}, False),
+    ])
+    (eintrag,) = plan_import(session, zeilen).zeilen
+    apply_plan(session, zeilen, {eintrag.zeile: {}})
+
+    snapshot = session.exec(select(FhzVorlageZeile)).all()
+    assert [(zeile.artikel_nr, zeile.artikel_id) for zeile in snapshot] == [("A1", artikel.artikel_id)]
+
+    # The next issue no longer lists A1: it is reported and can be delisted.
+    leer = _template(tmp_path, [])
+    plan = plan_import(session, leer)
+    assert [(e.artikel_nr, e.status) for e in plan.verschwunden] == [("A1", "verschwunden")]
+
+    apply_plan(session, leer, {}, auslisten=[artikel.artikel_id])
+
+    assert session.get(Artikel, artikel.artikel_id).beliebtheit == -1
+    assert session.exec(select(FhzVorlageZeile)).all() == []
+
+
+def test_group_mapping_is_learned_and_proposed(session, gelaende, tmp_path):
+    zeilen = _template(tmp_path, [
+        ("Kaffee", {3: "EP", 4: "NEU-1", 6: "Neuer Kaffee", 7: "500", 8: "g",
+                    11: "6", 12: 15.0}, False),
+    ])
+    (eintrag,) = plan_import(session, zeilen).zeilen
+    assert eintrag.produktgruppen_id is None
+
+    apply_plan(session, zeilen, {eintrag.zeile: {
+        "produktgruppen_id": gelaende["gruppe"].produktgruppen_id}})
+
+    mapping = session.get(FhzProduktgruppe, "Kaffee")
+    assert mapping.produktgruppen_id == gelaende["gruppe"].produktgruppen_id
+
+    # The next new article in the same block gets the group suggested.
+    naechste = _template(tmp_path, [
+        ("Kaffee", {3: "EP", 4: "NEU-2", 6: "Noch ein Kaffee", 7: "500", 8: "g",
+                    11: "6", 12: 16.0}, False),
+    ])
+    (vorschlag,) = plan_import(session, naechste).zeilen
+    assert vorschlag.produktgruppen_id == gelaende["gruppe"].produktgruppen_id

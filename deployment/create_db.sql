@@ -413,6 +413,24 @@ CREATE TABLE tse_transaction (
 --         AVTraining^9999.00_9999.00_9999.00_9999.00_9999.00^49995.00:Unbar
 --     Even this extreme case would fit into a 65 chars long field
 
+CREATE TABLE fhz_vorlage_zeile (
+    id INTEGER(10) UNSIGNED NOT NULL AUTO_INCREMENT,
+    artikel_id INTEGER(10) UNSIGNED DEFAULT NULL,
+    lieferant VARCHAR(100) DEFAULT NULL,
+    artikel_nr VARCHAR(30) NOT NULL,
+    name VARCHAR(180) DEFAULT NULL,
+    gesehen_am TIMESTAMP NOT NULL,
+    PRIMARY KEY (id),
+    FOREIGN KEY (artikel_id) REFERENCES artikel(artikel_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8;
+
+CREATE TABLE fhz_produktgruppe (
+    fhz_gruppe VARCHAR(255) NOT NULL,
+    produktgruppen_id INTEGER(10) UNSIGNED NOT NULL,
+    PRIMARY KEY (fhz_gruppe),
+    FOREIGN KEY (produktgruppen_id) REFERENCES produktgruppe(produktgruppen_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8;
+
 -- Internal master data (lieferant, mwst, produktgruppe, artikel, pfand)
 -- ============================================================
 INSERT INTO lieferant (lieferant_id, lieferant_name, lieferant_kurzname, n_artikel, aktiv)

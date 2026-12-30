@@ -38,5 +38,7 @@ from .tables import (
     Terminal,
     User,
     Anmeldung,
+    FhzVorlageZeile,
+    FhzProduktgruppe,
     BESTELLUNG_TYPEN,
 )

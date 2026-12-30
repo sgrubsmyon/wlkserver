@@ -12,6 +12,7 @@ removed in the following issue; `gestrichen` exposes that marker early.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 
 from odf.style import Style, TextProperties
@@ -21,11 +22,12 @@ from sqlalchemy import func
 from sqlalchemy.orm import selectinload
 from sqlmodel import select
 
-from ..models import Artikel, Lieferant
+from ..models import Artikel, FhzProduktgruppe, FhzVorlageZeile, Lieferant
 from ..utils import ods
 from ..utils.einheiten import normalisiere
 
 CENT = Decimal("0.01")
+GRUPPEN_TRENNER = " › "
 
 UNVERAENDERT = "unveraendert"
 GEAENDERT = "geaendert"
@@ -33,6 +35,7 @@ NEU = "neu"
 KONFLIKT = "konflikt"
 AUSLISTEN = "auslisten"
 IGNORIERT = "ignoriert"
+VERSCHWUNDEN = "verschwunden"
 
 # GEPA mini chocolate packs are a giveaway: the FHZ price is the purchase price
 # plus this markup (Java `preisaenderung.specialTreatment`).
@@ -91,6 +94,21 @@ class FhzPlanZeile:
     artikel_id: int | None = None
     aenderungen: list[Aenderung] = field(default_factory=list)
     hinweise: list[str] = field(default_factory=list)
+
+
+@dataclass
+class FhzPlan:
+    """What one template issue would change, plus what vanished since last time."""
+
+    zeilen: list[FhzPlanZeile] = field(default_factory=list)
+    verschwunden: list[FhzPlanZeile] = field(default_factory=list)
+
+    def zaehlung(self) -> dict[str, int]:
+        zaehler: dict[str, int] = {}
+        for eintrag in self.zeilen:
+            zaehler[eintrag.status] = zaehler.get(eintrag.status, 0) + 1
+        zaehler[VERSCHWUNDEN] = len(self.verschwunden)
+        return zaehler
 
 
 def _setgroesse(artikel: Artikel | None) -> int:
@@ -162,17 +180,21 @@ def _kandidaten(session, zeilen: list[FhzZeile]) -> list[Artikel]:
     ).all())
 
 
-def plan_import(session, zeilen: list[FhzZeile]) -> list[FhzPlanZeile]:
+def plan_import(session, zeilen: list[FhzZeile]) -> FhzPlan:
     """What the import would change, one entry per template row (no writes).
 
     Rows are matched like the order export: supplier label plus article number,
     falling back to the article number alone. Duplicate numbers inside the
-    template only block the affected rows; the rest keeps going.
+    template only block the affected rows; the rest keeps going. Articles of the
+    previous issue that are missing now are reported as vanished.
     """
     lieferanten = {}
     for lieferant in session.exec(select(Lieferant)).all():
         lieferanten.setdefault(match_key(lieferant.lieferant_name), lieferant)
         lieferanten.setdefault(match_key(lieferant.lieferant_kurzname), lieferant)
+
+    zuordnung = {mapping.fhz_gruppe: mapping.produktgruppen_id
+                 for mapping in session.exec(select(FhzProduktgruppe)).all()}
 
     by_supplier, by_number = {}, {}
     for artikel in _kandidaten(session, zeilen):
@@ -263,24 +285,73 @@ def plan_import(session, zeilen: list[FhzZeile]) -> list[FhzPlanZeile]:
                 planzeile.aenderungen.append(Aenderung("vk_preis", None, float(je_stueck)))
             if planzeile.lieferant_id is None:
                 planzeile.hinweise.append("Lieferant unbekannt - bitte auswählen")
-            planzeile.hinweise.append("Produktgruppe: " + " › ".join(zeile.gruppe))
+            pfad = GRUPPEN_TRENNER.join(zeile.gruppe)
+            planzeile.produktgruppen_id = zuordnung.get(pfad)
+            planzeile.hinweise.append("Produktgruppe: " + (pfad or "unbekannt"))
+            if pfad and planzeile.produktgruppen_id is None:
+                planzeile.hinweise.append("Produktgruppe wählen - sie wird für den Pfad gemerkt")
         plan.append(planzeile)
-    return plan
+
+    return FhzPlan(zeilen=plan, verschwunden=_verschwunden(session, zeilen))
 
 
-def apply_plan(session, zeilen: list[FhzZeile], freigaben: dict[int, dict]) -> list[dict]:
+def _verschwunden(session, zeilen: list[FhzZeile]) -> list[FhzPlanZeile]:
+    """Articles of the previous issue that are not in this one any more.
+
+    The FHZ usually strikes an article for one issue before removing it, but not
+    always - this catches the rest. The number decides (an article may have been
+    versioned since the snapshot), and only articles of the snapshot are looked
+    at, so handicraft articles of the same suppliers are safe.
+    """
+    gesehen = {match_key(zeile.artikel_nr) for zeile in zeilen}
+    alt_zeilen = [alt for alt in session.exec(select(FhzVorlageZeile)).all()
+                  if match_key(alt.artikel_nr) not in gesehen]
+    if not alt_zeilen:
+        return []
+    zahlen = {alt.artikel_nr.casefold() for alt in alt_zeilen}
+    aktiv = {}
+    for artikel in session.exec(
+        select(Artikel).where(Artikel.aktiv == True,  # noqa: E712
+                              func.lower(Artikel.artikel_nr).in_(zahlen))
+    ).all():
+        aktiv.setdefault(match_key(artikel.artikel_nr), artikel)
+
+    verschwunden: dict[int, FhzPlanZeile] = {}
+    for alt in alt_zeilen:
+        artikel = aktiv.get(match_key(alt.artikel_nr))
+        if artikel is None or artikel.beliebtheit == -1:
+            continue
+        verschwunden.setdefault(artikel.artikel_id, FhzPlanZeile(
+            zeile=0,
+            status=VERSCHWUNDEN,
+            artikel_nr=artikel.artikel_nr,
+            artikel_name=artikel.artikel_name,
+            lieferant=alt.lieferant or "",
+            artikel_id=artikel.artikel_id,
+            produktgruppen_id=artikel.produktgruppen_id,
+            aenderungen=[Aenderung("beliebtheit", artikel.beliebtheit, -1)],
+            hinweise=["nicht mehr in der Vorlage"],
+        ))
+    return list(verschwunden.values())
+
+
+def apply_plan(session, zeilen: list[FhzZeile], freigaben: dict[int, dict],
+               auslisten: list[int] = ()) -> list[dict]:
     """Write the approved template rows and report what happened.
 
     `freigaben` maps the template row number to its decision; an entry may carry
-    `lieferant_id`/`produktgruppen_id` for new articles. Rows without an entry
-    are left alone, so a preview can be approved selectively.
+    `lieferant_id`/`produktgruppen_id` for new articles. `auslisten` holds the
+    article ids approved for delisting (the "vanished" rows). Rows without an
+    entry are left alone, so a preview can be approved selectively. Finally the
+    current template rows become the snapshot of the next run.
     """
     # Reuse the API's versioning path: price changes create a new article row.
     from ..routers.artikel import create_artikel, update_artikel
     from ..schemas import ArtikelCreate, ArtikelUpdate
 
+    plan = plan_import(session, zeilen)
     ergebnisse = []
-    for eintrag in plan_import(session, zeilen):
+    for eintrag in plan.zeilen:
         entscheidung = freigaben.get(eintrag.zeile)
         if entscheidung is None or eintrag.status in (UNVERAENDERT, KONFLIKT, IGNORIERT):
             continue
@@ -306,11 +377,60 @@ def apply_plan(session, zeilen: list[FhzZeile], freigaben: dict[int, dict]) -> l
                     produktgruppen_id=produktgruppen_id,
                     **felder,
                 ), session)
+                eintrag.artikel_id = neu.artikel_id
+                _merke_gruppe(session, eintrag, produktgruppen_id)
                 ergebnis |= {"status": "angelegt", "artikel_id": neu.artikel_id}
         except Exception as error:  # one broken row must not stop the import
             ergebnis |= {"status": "fehler", "fehler": str(error)}
         ergebnisse.append(ergebnis)
+
+    for artikel_id in auslisten:
+        eintrag = next((e for e in plan.verschwunden if e.artikel_id == artikel_id), None)
+        if eintrag is None:
+            continue
+        ergebnis = {"zeile": 0, "artikel_nr": eintrag.artikel_nr}
+        try:
+            update_artikel(artikel_id, ArtikelUpdate(beliebtheit=-1), session)
+            ergebnis |= {"status": "ausgelistet", "artikel_id": artikel_id}
+        except Exception as error:
+            ergebnis |= {"status": "fehler", "fehler": str(error)}
+        ergebnisse.append(ergebnis)
+
+    if freigaben or auslisten:
+        _snapshot_speichern(session, plan)
     return ergebnisse
+
+
+def _merke_gruppe(session, eintrag: FhzPlanZeile, produktgruppen_id: int) -> None:
+    """Remember which product group belongs to this FHZ block path."""
+    pfad = GRUPPEN_TRENNER.join(eintrag.gruppe)
+    if not pfad:
+        return
+    mapping = session.get(FhzProduktgruppe, pfad)
+    if mapping is None:
+        session.add(FhzProduktgruppe(fhz_gruppe=pfad, produktgruppen_id=produktgruppen_id))
+    else:
+        mapping.produktgruppen_id = produktgruppen_id
+        session.add(mapping)
+    session.commit()
+
+
+def _snapshot_speichern(session, plan: FhzPlan) -> None:
+    """Replace the snapshot with the rows of this issue."""
+    for alt in session.exec(select(FhzVorlageZeile)).all():
+        session.delete(alt)
+    jetzt = datetime.now(timezone.utc)
+    for eintrag in plan.zeilen:
+        if eintrag.status == IGNORIERT:
+            continue
+        session.add(FhzVorlageZeile(
+            artikel_id=eintrag.artikel_id,
+            lieferant=eintrag.lieferant or None,
+            artikel_nr=eintrag.artikel_nr[:30],
+            name=(eintrag.artikel_name or None),
+            gesehen_am=jetzt,
+        ))
+    session.commit()
 
 
 @dataclass(frozen=True)

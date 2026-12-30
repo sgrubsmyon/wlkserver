@@ -2,21 +2,27 @@
 
 Imports decode the uploaded file as UTF-8 and delegate the row handling to
 `utils.csv_import`; exports stream generated CSV as a download. The DSFinV-K
-export bundles one Tagesabschluss as a ZIP archive.
+export bundles one Tagesabschluss as a ZIP archive. The FHZ price list is read
+straight from its ODS: a preview reports the planned changes, applying writes
+the approved rows.
 """
 from typing import Annotated, Literal, Optional
 from urllib.parse import quote
+import hashlib
 import json
 
-from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile, File
+from fastapi import APIRouter, Depends, Form, HTTPException, Query, UploadFile, File
 from fastapi.responses import Response
 from sqlmodel import Session, select
 
+from ..business.fhz_import import GRUPPEN_TRENNER, apply_plan, parse_fhz_template, plan_import
+from ..dependencies import require_admin
 from ..models import (
     Artikel,
     Bestellung,
     BestellungDetails,
     AbrechnungTag,
+    User,
 )
 from ..session import SessionDep
 from ..utils.csv_import import import_artikel_from_csv, import_bestellung_from_csv
@@ -141,3 +147,74 @@ def export_abrechnung_ods(kind: Literal["tag", "monat", "jahr"], settlement_id: 
         media_type=ODS_MEDIA_TYPE,
         headers={"Content-Disposition": f"attachment; filename={name}.ods"},
     )
+
+
+# ---------------------------------------------------------------------------
+# FHZ price list (the same ODS the order export fills)
+# ---------------------------------------------------------------------------
+
+def _planzeile(eintrag) -> dict:
+    """One plan entry as the client and the script display it."""
+    return {
+        "zeile": eintrag.zeile,
+        "status": eintrag.status,
+        "artikel_id": eintrag.artikel_id,
+        "artikel_nr": eintrag.artikel_nr,
+        "artikel_name": eintrag.artikel_name,
+        "lieferant": eintrag.lieferant,
+        "lieferant_id": eintrag.lieferant_id,
+        "produktgruppen_id": eintrag.produktgruppen_id,
+        "gruppe": GRUPPEN_TRENNER.join(eintrag.gruppe),
+        "aenderungen": [
+            {"feld": aenderung.feld, "alt": aenderung.alt, "neu": aenderung.neu}
+            for aenderung in eintrag.aenderungen
+        ],
+        "hinweise": eintrag.hinweise,
+    }
+
+
+def _fhz_zeilen(data: bytes):
+    try:
+        return parse_fhz_template(data)
+    except RuntimeError as error:  # no header row, not an ODS, ...
+        raise HTTPException(status_code=400, detail=f"Vorlage nicht lesbar: {error}")
+
+
+@router.post("/import/fhz/vorschau")
+def import_fhz_vorschau(
+    session: SessionDep,
+    _admin: User = Depends(require_admin),
+    file: UploadFile = File(...),
+):
+    """Read an FHZ price list and report what the import would change (no writes)."""
+    data = file.file.read()
+    plan = plan_import(session, _fhz_zeilen(data))
+    return {
+        "hash": hashlib.sha256(data).hexdigest(),
+        "zeilen": [_planzeile(eintrag) for eintrag in plan.zeilen],
+        "verschwunden": [_planzeile(eintrag) for eintrag in plan.verschwunden],
+        "zusammenfassung": plan.zaehlung(),
+    }
+
+
+@router.post("/import/fhz/anwenden")
+def import_fhz_anwenden(
+    session: SessionDep,
+    _admin: User = Depends(require_admin),
+    file: UploadFile = File(...),
+    preview_hash: str = Form("", alias="hash"),
+    freigaben: str = Form("{}"),
+    auslisten: str = Form("[]"),
+):
+    """Apply the approved rows: `freigaben` maps the template row to its decision."""
+    data = file.file.read()
+    if preview_hash and hashlib.sha256(data).hexdigest() != preview_hash:
+        raise HTTPException(status_code=400, detail="Die Datei gehört nicht zur Vorschau")
+    try:
+        entscheidungen = {int(zeile): wahl for zeile, wahl in json.loads(freigaben).items()}
+        zu_auslisten = [int(artikel_id) for artikel_id in json.loads(auslisten)]
+    except (ValueError, AttributeError):
+        raise HTTPException(status_code=400, detail="freigaben/auslisten sind kein gültiges JSON")
+
+    ergebnisse = apply_plan(session, _fhz_zeilen(data), entscheidungen, zu_auslisten)
+    return {"ergebnisse": ergebnisse}
