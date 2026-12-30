@@ -472,6 +472,10 @@ Steps 1-3 are what the "Proper separation of concerns" criterion below means; 4-
 
 ## 🧪 Testing Tasks
 
+### MariaDB run (open)
+
+- [ ] Die Suite gegen `kasse_test` ist nicht verlässlich grün (Stand 2026-12-30: 345 grün, 81 rot, alle außerhalb des FHZ-Imports). Ursache ist die Sekundengenauigkeit von `TIMESTAMP` in MariaDB (SQLite behält Mikrosekunden): Tests, die zwei Verkäufe/ Abschlüsse direkt hintereinander anlegen, landen im selben `zeitpunkt`, und die Sortierung nach `zeitpunkt` hat dann keinen Tie-Break. Nachgewiesen an `test_filters.py::test_settlement_lists_can_be_sorted_newest_first`: fällt allein und in der neuen wie der alten Codebasis gleich aus, besteht aber im Dateikontext (Timing). Weitere Kandidaten mit gleichem Muster: `test_tse.py`, `test_verkauf_*`, `test_spreadsheet_export.py`. Fix-Optionen: deterministische Zeitstempel in den Tests (Sekunde hochzählen) und/oder in `settlement_uebersicht`/Listen ein `id` als Tie-Break ergänzen. Vorher war `kasse_test` veraltet (fehlende Spalten), daher fiel das nie auf
+
 ### Unit Tests
 
 Test layout (step 8): `python/tests/unit/` holds domain/service tests that call business functions directly (no `TestClient`, no app import), `python/tests/api/` holds endpoint contract tests through `TestClient`. Mixed modules were split along that line.

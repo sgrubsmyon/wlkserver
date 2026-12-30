@@ -763,6 +763,8 @@ Steps 1-3 are what "proper separation of concerns" means for the success criteri
 - Test cross-entity relationships
 - Test database constraints
 - Implemented in `python/tests/test_integration.py` (sale → kassenstand → Abrechnung Tag/Monat/Jahr, storno with voucher/installment, parallel sales)
+- MariaDB run (open, 2026-12-30): the SQLite suite is green, but `TEST_DATABASE_URL=kasse_test` leaves ~80 failures that exist without the FHZ import as well. Cause is MariaDB's second-precision `TIMESTAMP` versus SQLite's microseconds: tests that create two sales/settlements back to back share the same timestamp, and sorting by timestamp has no tie-break. Verified with `test_filters.py::test_settlement_lists_can_be_sorted_newest_first`, which fails the same way on the old code base but passes when the file runs with its slower neighbours. Fix: deterministic timestamps in those tests and/or `id` as a secondary sort key. The test DB itself was stale until 2026-12-30 (missing `artikel.kommentare`, `user.fontscale`, the FHZ tables), which is why this never showed up
+
 
 ### Test Coverage Target
 - Minimum 80% code coverage
