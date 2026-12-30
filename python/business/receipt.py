@@ -25,6 +25,7 @@ from ..models import (
     Verkauf,
     VerkaufPdf,
 )
+from ..utils.einheiten import anzeige
 from ..utils.times import local
 from .special_artikel import SPECIAL_ARTIKEL
 
@@ -121,13 +122,14 @@ def _escpos_line(text, *, bold: bool = False, font_a: bool = False) -> bytes:
 
 
 def _format_menge(menge, einheit) -> str:
-    """`formatMengeForOutput`: the stored amount is already in g/ml."""
+    """`formatMengeForOutput`: big amounts in kg/l, the rest in g/ml."""
     try:
         value = _dec(menge)
     except (ArithmeticError, ValueError):
         return ""
     if value <= 0:
         return ""
+    value, einheit = anzeige(value, einheit)
     return f"{_unify(value)} {einheit or ''}".strip()
 
 

@@ -4,7 +4,7 @@ from pydantic import ValidationError
 
 from python.schemas import ArtikelCreate, ArtikelUpdate, ProduktgruppeCreate
 from python.utils.csv_import import import_artikel_from_csv
-from python.utils.einheiten import normalisiere, normalisiere_einheit
+from python.utils.einheiten import anzeige, normalisiere, normalisiere_einheit
 
 
 def test_normalisiere():
@@ -17,6 +17,24 @@ def test_normalisiere():
     assert normalisiere(None, "") == (None, None)
     assert normalisiere_einheit("Kg") == "g"
     assert normalisiere_einheit("l") == "ml"
+
+
+def test_anzeige_uses_kilo_units_for_big_amounts():
+    """Receipts and price tags print 1,8 kg and 750 ml, the DB keeps 1800 g."""
+    assert anzeige(1800, "g") == (1.8, "kg")
+    assert anzeige(1000, "ml") == (1.0, "l")
+    assert anzeige(999, "g") == (999, "g")
+    assert anzeige(250, "ml") == (250, "ml")
+    assert anzeige(3, "St.") == (3, "St.")
+    assert anzeige(None, "g") == (None, "g")
+
+
+def test_receipt_menge_shows_kilo_units():
+    from python.business.receipt import _format_menge
+
+    assert _format_menge(1800, "g") == "1,8 kg"
+    assert _format_menge(250, "g") == "250 g"
+    assert _format_menge(1000, "ml") == "1 l"
 
 
 def test_artikel_create_converts_kilo_units():

@@ -25,3 +25,14 @@ def normalisiere_einheit(einheit):
 def ist_kilo(einheit) -> bool:
     """True for kg/l, i.e. a unit that has to be converted (with its amount)."""
     return (einheit or "").strip().casefold() in FAKTOREN
+
+
+def anzeige(menge, einheit):
+    """Amount and unit as printed: kg/l from 1000 g/ml, otherwise g/ml.
+
+    Used by receipts and by the price tags, so both write "1,8 kg" and "750 ml"
+    the same way. The database itself always keeps g/ml.
+    """
+    if einheit in ("g", "ml") and menge is not None and menge >= 1000:
+        return menge / 1000, ("kg" if einheit == "g" else "l")
+    return menge, einheit
