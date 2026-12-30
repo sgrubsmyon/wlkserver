@@ -63,7 +63,7 @@ def test_produktgruppe_normalizes_standard_unit():
     assert gruppe.std_einheit == "g"
 
 
-def test_csv_import_converts_kilo_units(session):
+def test_csv_import_converts_kilo_units(session, master_data):
     csv = ("artikel_nr,artikel_name,menge,einheit,vk_preis\n"
            "A1,Kaffee,0.25,kg,8.49\n")
 

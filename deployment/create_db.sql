@@ -2,7 +2,7 @@
 -- wlkserver: create the MariaDB database from scratch
 -- ============================================================
 -- Base schema: ../git/mysql/generateDB.sql (Java POS schema)
--- plus migrations/01..12 already applied:
+-- plus migrations/01..13 already applied:
 --   * all datetimes are TIMESTAMP (UTC)
 --   * user accounts, login log and `user_id` attribution columns
 --   * voucher number counter
@@ -29,6 +29,8 @@ CREATE TABLE `user` (
     password_hash VARCHAR(255) NOT NULL,
     role VARCHAR(20) NOT NULL DEFAULT 'mitarbeiter', -- admin | mitarbeiter
     pref_theme VARCHAR(20) DEFAULT NULL,             -- light | dark
+    fontscale FLOAT NOT NULL DEFAULT 1,              -- root font size factor
+    sidebar_collapsed BOOLEAN NOT NULL DEFAULT FALSE,
     active BOOLEAN NOT NULL DEFAULT TRUE,
     PRIMARY KEY (user_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8;

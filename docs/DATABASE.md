@@ -1,7 +1,7 @@
 # Database schema
 
 Canonical DDL: [`deployment/create_db.sql`](../deployment/create_db.sql) - the
-Java POS `../git/mysql/generateDB.sql` plus migrations 01-12 (UTC `TIMESTAMP`
+Java POS `../git/mysql/generateDB.sql` plus migrations 01-13 (UTC `TIMESTAMP`
 columns, user accounts and `user_id` attribution, the voucher counter,
 `artikel.bio`/`vegan`/`kommentare`, no legacy `training_*` tables). `deployment/README.md`
 explains how to create the database; `migrations/` upgrades an existing one.
@@ -79,6 +79,8 @@ API/Java POS login accounts; `role` is `admin` or `mitarbeiter`.
 | `password_hash` | `VARCHAR(255)` | NOT NULL |
 | `role` | `VARCHAR(20)` | NOT NULL, default 'mitarbeiter' |
 | `pref_theme` | `VARCHAR(20)` | default NULL |
+| `fontscale` | `FLOAT` | NOT NULL, default 1 |
+| `sidebar_collapsed` | `BOOLEAN` | NOT NULL, default FALSE |
 | `active` | `BOOLEAN` | NOT NULL, default TRUE |
 
 **Keys and references**
