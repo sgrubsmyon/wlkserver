@@ -93,7 +93,10 @@ def settlement_uebersicht(
             end = datetime.combine(bis, time.max, timezone.utc) if kind == "tag" else bis
             selection = selection.where(column <= end)
     order = column.desc() if desc else column.asc()
-    rows = paginate(session, selection, offset, limit, order)
+    # Second-precision timestamps can tie (two settlements in the same second);
+    # the id keeps the order stable then.
+    tie_break = model.id.desc() if desc else model.id.asc()
+    rows = paginate(session, selection, offset, limit, order, tie_break)
     result = []
     for row in rows:
         obj = public.model_validate(row).model_dump()

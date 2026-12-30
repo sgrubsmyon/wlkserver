@@ -472,9 +472,9 @@ Steps 1-3 are what the "Proper separation of concerns" criterion below means; 4-
 
 ## 🧪 Testing Tasks
 
-### MariaDB run (open)
+### MariaDB run
 
-- [ ] Die Suite gegen `kasse_test` ist nicht verlässlich grün (Stand 2026-12-30: 345 grün, 81 rot, alle außerhalb des FHZ-Imports). Ursache ist die Sekundengenauigkeit von `TIMESTAMP` in MariaDB (SQLite behält Mikrosekunden): Tests, die zwei Verkäufe/ Abschlüsse direkt hintereinander anlegen, landen im selben `zeitpunkt`, und die Sortierung nach `zeitpunkt` hat dann keinen Tie-Break. Nachgewiesen an `test_filters.py::test_settlement_lists_can_be_sorted_newest_first`: fällt allein und in der neuen wie der alten Codebasis gleich aus, besteht aber im Dateikontext (Timing). Weitere Kandidaten mit gleichem Muster: `test_tse.py`, `test_verkauf_*`, `test_spreadsheet_export.py`. Fix-Optionen: deterministische Zeitstempel in den Tests (Sekunde hochzählen) und/oder in `settlement_uebersicht`/Listen ein `id` als Tie-Break ergänzen. Vorher war `kasse_test` veraltet (fehlende Spalten), daher fiel das nie auf
+- [x] Die Suite gegen `kasse_test` ist grün (2026-12-30) - nachdem `kasse_test` aus dem aktuellen `deployment/create_db.sql` neu gebaut wurde (vorher fehlten `artikel.kommentare`, `user.fontscale`/`sidebar_collapsed` und die `fhz_*`-Tabellen, daher `Unknown column ...`), laufen `tests/api` und `tests/unit` auf MariaDB durch; die SQLite-Suite ohnehin. Ein echter Fund dabei: `business/settlement.py` sortierte Abschlüsse nur nach `zeitpunkt`, und MariaDB speichert `TIMESTAMP` sekundengenau - zwei Abschlüsse in derselben Sekunde hatten keine stabile Reihenfolge (`test_filters.py::test_settlement_lists_can_be_sorted_newest_first` fiel allein aus, im Dateikontext nicht). Jetzt ist `id` zweites Sortierkriterium. Wichtig für künftige Läufe: nie zwei pytest-Prozesse gleichzeitig gegen `kasse_test` laufen lassen, sonst truncaten sie sich gegenseitig die Tabellen und es entstehen Dutzende scheinbarer Fehler
 
 ### Unit Tests
 
