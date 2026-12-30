@@ -16,13 +16,11 @@ CREATE TABLE `fhz_vorlage_zeile` (
     artikel_nr VARCHAR(30) NOT NULL,
     name VARCHAR(180) DEFAULT NULL,
     gesehen_am TIMESTAMP NOT NULL,
-    PRIMARY KEY (id),
-    FOREIGN KEY (artikel_id) REFERENCES artikel(artikel_id)
+    PRIMARY KEY (id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8;
 
 CREATE TABLE `fhz_produktgruppe` (
     fhz_gruppe VARCHAR(255) NOT NULL,
     produktgruppen_id INTEGER(10) UNSIGNED NOT NULL,
-    PRIMARY KEY (fhz_gruppe),
-    FOREIGN KEY (produktgruppen_id) REFERENCES produktgruppe(produktgruppen_id)
+    PRIMARY KEY (fhz_gruppe)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8;

@@ -1,7 +1,7 @@
 # Database schema
 
 Canonical DDL: [`deployment/create_db.sql`](../deployment/create_db.sql) - the
-Java POS `../git/mysql/generateDB.sql` plus migrations 01-11 (UTC `TIMESTAMP`
+Java POS `../git/mysql/generateDB.sql` plus migrations 01-12 (UTC `TIMESTAMP`
 columns, user accounts and `user_id` attribution, the voucher counter,
 `artikel.bio`/`vegan`/`kommentare`, no legacy `training_*` tables). `deployment/README.md`
 explains how to create the database; `migrations/` upgrades an existing one.
@@ -643,7 +643,6 @@ Article rows of the last applied FHZ price list (delisting snapshot).
 **Keys and references**
 
 - `PRIMARY KEY (id)`
-- `FOREIGN KEY (artikel_id) REFERENCES artikel(artikel_id)`
 
 ## fhz_produktgruppe
 
@@ -657,7 +656,6 @@ Learned mapping of an FHZ block path to our product group.
 **Keys and references**
 
 - `PRIMARY KEY (fhz_gruppe)`
-- `FOREIGN KEY (produktgruppen_id) REFERENCES produktgruppe(produktgruppen_id)`
 
 ## Upgrading an existing database
 

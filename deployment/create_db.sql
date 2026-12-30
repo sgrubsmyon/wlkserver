@@ -2,7 +2,7 @@
 -- wlkserver: create the MariaDB database from scratch
 -- ============================================================
 -- Base schema: ../git/mysql/generateDB.sql (Java POS schema)
--- plus migrations/01..09 already applied:
+-- plus migrations/01..12 already applied:
 --   * all datetimes are TIMESTAMP (UTC)
 --   * user accounts, login log and `user_id` attribution columns
 --   * voucher number counter
@@ -11,6 +11,8 @@
 --   * receipt PDF token table (`verkauf_pdf`) with display/print state
 --   * sale numbers are `beleg_nr` (a sale at the counter is a Beleg, not a
 --     Rechnung; real invoices will be a separate feature)
+--   * base units are g/ml; `artikel.menge` is DECIMAL(11,5)
+--   * FHZ price import: `fhz_vorlage_zeile` snapshot and `fhz_produktgruppe` map
 --
 -- WARNING: drops and recreates the databases `kasse` and `kasse_training`!
 --
@@ -420,15 +422,13 @@ CREATE TABLE fhz_vorlage_zeile (
     artikel_nr VARCHAR(30) NOT NULL,
     name VARCHAR(180) DEFAULT NULL,
     gesehen_am TIMESTAMP NOT NULL,
-    PRIMARY KEY (id),
-    FOREIGN KEY (artikel_id) REFERENCES artikel(artikel_id)
+    PRIMARY KEY (id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8;
 
 CREATE TABLE fhz_produktgruppe (
     fhz_gruppe VARCHAR(255) NOT NULL,
     produktgruppen_id INTEGER(10) UNSIGNED NOT NULL,
-    PRIMARY KEY (fhz_gruppe),
-    FOREIGN KEY (produktgruppen_id) REFERENCES produktgruppe(produktgruppen_id)
+    PRIMARY KEY (fhz_gruppe)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8;
 
 -- Internal master data (lieferant, mwst, produktgruppe, artikel, pfand)

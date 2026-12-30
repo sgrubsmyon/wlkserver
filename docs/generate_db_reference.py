@@ -3,7 +3,7 @@
     python/venv/bin/python docs/generate_db_reference.py
 
 `deployment/create_db.sql` is the authoritative schema (Java POS
-`generateDB.sql` plus migrations 01-11). Parsing it instead of the SQLModel
+`generateDB.sql` plus migrations 01-12). Parsing it instead of the SQLModel
 classes keeps the reference correct where the API deliberately deviates, e.g.
 the composite primary keys of `bestellung`/`bestellung_details`.
 """
@@ -55,7 +55,7 @@ PURPOSE = {
 INTRO = """# Database schema
 
 Canonical DDL: [`deployment/create_db.sql`](../deployment/create_db.sql) - the
-Java POS `../git/mysql/generateDB.sql` plus migrations 01-11 (UTC `TIMESTAMP`
+Java POS `../git/mysql/generateDB.sql` plus migrations 01-12 (UTC `TIMESTAMP`
 columns, user accounts and `user_id` attribution, the voucher counter,
 `artikel.bio`/`vegan`/`kommentare`, no legacy `training_*` tables). `deployment/README.md`
 explains how to create the database; `migrations/` upgrades an existing one.
