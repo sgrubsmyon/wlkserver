@@ -91,6 +91,27 @@ def test_delete(client, session):
     assert client.get(f"/artikel/{a.artikel_id}/bild").status_code == 404
 
 
+def test_online_picture_without_saving(client, session, monkeypatch):
+    """The new-article form fetches the shop picture before the article exists."""
+    from python.routers import artikel as artikel_router
+
+    monkeypatch.setattr(artikel_router, "_hole_online_bild", lambda funktion, nr: PNG)
+    a = _artikel(session)
+    l = Lieferant(lieferant_name="El Puente")
+    session.add(l)
+    session.commit()
+    session.refresh(l)
+
+    r = client.post(f"/artikel/bild/online?artikel_nr={a.artikel_nr}&lieferant_id={l.lieferant_id}")
+    assert r.status_code == 200
+    assert r.headers["content-type"] == "image/png"
+    assert r.content == PNG
+    assert os.listdir(os.environ["IMAGES_DIR"]) == []  # nothing on disk before the article id is known
+
+    # an unknown supplier has no shop lookup
+    assert client.post(f"/artikel/bild/online?artikel_nr={a.artikel_nr}&lieferant_id=0").status_code == 400
+
+
 def test_unconfigured_dir(client, session, monkeypatch):
     a = _artikel(session)
     monkeypatch.delenv("IMAGES_DIR")

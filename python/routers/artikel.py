@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Query, UploadFile
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from sqlalchemy import func
 from sqlmodel import Session, select
 
@@ -110,15 +110,27 @@ def _download_images_module():
     return module
 
 
-def _online_bild_funktion(artikel: Artikel):
-    """The shop lookup for the article's supplier, or None if there is no source."""
+def _online_bild_funktion(lieferant: Lieferant | None):
+    """The shop lookup for the supplier, or None if there is no source."""
     module = _download_images_module()
-    name = (artikel.lieferant.lieferant_name or "").strip().casefold() if artikel.lieferant else ""
-    kurzname = (artikel.lieferant.lieferant_kurzname or "").strip().casefold() if artikel.lieferant else ""
+    name = (lieferant.lieferant_name or "").strip().casefold() if lieferant else ""
+    kurzname = (lieferant.lieferant_kurzname or "").strip().casefold() if lieferant else ""
     for key, aliases in module.ALIASES.items():
         if name in aliases or (kurzname and kurzname in aliases):
             return module.BILD_FUNKTIONEN[key]
     return None
+
+
+def _hole_online_bild(funktion, artikel_nr: str) -> bytes:
+    """Fetch a picture from the supplier shop; shop failures become HTTP errors."""
+    try:
+        url = funktion(artikel_nr)
+        data = _download_images_module().fetch(url) if url else b""
+    except Exception as fehler:  # the shops fail in many ways (HTTP, JSON, timeout)
+        raise HTTPException(status_code=502, detail=f"Online-Bildsuche fehlgeschlagen: {fehler}")
+    if not data:
+        raise HTTPException(status_code=404, detail="Kein Bild im Online-Shop gefunden")
+    return data
 
 
 def _link_bild(old_id: int, new_id: int) -> None:
@@ -172,18 +184,28 @@ def download_artikel_bild(artikel_id: int, session: SessionDep):
     artikel = session.get(Artikel, artikel_id)
     if not artikel:
         raise HTTPException(status_code=404, detail="Artikel not found")
-    funktion = _online_bild_funktion(artikel)
+    funktion = _online_bild_funktion(artikel.lieferant)
     if funktion is None:
         raise HTTPException(status_code=400, detail="Keine Online-Bild-Quelle bekannt")
-    try:
-        url = funktion(artikel.artikel_nr)
-        data = _download_images_module().fetch(url) if url else b""
-    except Exception as fehler:  # the shops fail in many ways (HTTP, JSON, timeout)
-        raise HTTPException(status_code=502, detail=f"Online-Bildsuche fehlgeschlagen: {fehler}")
-    if not data:
-        raise HTTPException(status_code=404, detail="Kein Bild im Online-Shop gefunden")
-    _speichere_bild(artikel_id, data)
+    _speichere_bild(artikel_id, _hole_online_bild(funktion, artikel.artikel_nr))
     return {"bild": f"/artikel/{artikel_id}/bild"}
+
+
+@router.post("/bild/online")
+def fetch_online_bild(artikel_nr: str, lieferant_id: int, session: SessionDep):
+    """Return the supplier shop picture without storing it.
+
+    Used by the client's new-article form, which only knows the article id
+    after saving and stores the picture itself via `PUT /artikel/{id}/bild`.
+    """
+    funktion = _online_bild_funktion(session.get(Lieferant, lieferant_id))
+    if funktion is None:
+        raise HTTPException(status_code=400, detail="Keine Online-Bild-Quelle bekannt")
+    data = _hole_online_bild(funktion, artikel_nr)
+    ext = _bild_extension(data)
+    if ext is None:
+        raise HTTPException(status_code=415, detail="Only JPEG, PNG or WebP pictures")
+    return Response(content=data, media_type=BILD_TYPES[ext])
 
 
 @router.delete("/{artikel_id}/bild")
