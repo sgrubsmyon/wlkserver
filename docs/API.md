@@ -6,6 +6,8 @@ database access; the web client only renders what this API returns.
 - [API_REFERENCE.md](API_REFERENCE.md) - every endpoint with parameters,
   request bodies and responses (generated from the OpenAPI schema)
 - [DATABASE.md](DATABASE.md) - tables, keys and bookkeeping rules
+- [FHZ_PREISIMPORT.md](FHZ_PREISIMPORT.md) - reading the FHZ price list
+  (preview in the client or via script, applying the approved changes)
 - [KASSENSTAND_UND_ABRECHNUNG.md](KASSENSTAND_UND_ABRECHNUNG.md) - cash
   register and settlement flow with request/response examples
 - [MIGRATION_JAVA_TO_API.md](MIGRATION_JAVA_TO_API.md) - cutover from the Java POS
