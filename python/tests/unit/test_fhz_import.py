@@ -2,7 +2,7 @@
 from odf.opendocument import OpenDocumentSpreadsheet
 from odf.style import Style, TextProperties
 from odf.table import Table, TableCell, TableRow
-from odf.text import P, Span
+from odf.text import LineBreak, P, Span
 
 from python.business.fhz_import import parse_fhz_template
 
@@ -51,6 +51,55 @@ def _write_template(path):
                            21: "Fest-Rabatt ab 1 VPE 20%"}, price_style="Strike"))
     document.spreadsheet.addElement(table)
     document.save(str(path))
+
+
+def test_names_join_paragraphs_with_comma(tmp_path):
+    """The FHZ breaks names over paragraphs, line breaks and spans."""
+    document = OpenDocumentSpreadsheet()
+    table = Table(name="Sheet1")
+    table.addElement(_row(HEADER))
+
+    # Two paragraphs, the second one in a span ("… entkoffeiniert" / "Bohnen").
+    row = TableRow()
+    for column in range(24):
+        cell = TableCell(valuetype="string")
+        if column == 3:
+            cell.addElement(P(text="GEPA"))
+        elif column == 4:
+            cell.addElement(P(text="8950922"))
+        elif column == 6:
+            cell.addElement(P(text="Barista Caffè Crema entkoffeiniert"))
+            paragraph = P()
+            paragraph.addElement(Span(text="Bohnen"))
+            cell.addElement(paragraph)
+        elif column == 7:
+            cell.addElement(P(text="250"))
+        elif column == 8:
+            cell.addElement(P(text="g"))
+        row.addElement(cell)
+    table.addElement(row)
+
+    # One paragraph with a line break element.
+    row = TableRow()
+    for column in range(24):
+        cell = TableCell(valuetype="string")
+        if column == 4:
+            cell.addElement(P(text="A2"))
+        elif column == 6:
+            paragraph = P(text="Kaffee")
+            paragraph.addElement(LineBreak())
+            paragraph.addElement(Span(text="gemahlen"))
+            cell.addElement(paragraph)
+        row.addElement(cell)
+    table.addElement(row)
+    document.spreadsheet.addElement(table)
+
+    path = tmp_path / "namen.ods"
+    document.save(str(path))
+    zeilen = parse_fhz_template(path.read_bytes())
+
+    assert zeilen[0].name == "Barista Caffè Crema entkoffeiniert, Bohnen"
+    assert zeilen[1].name == "Kaffee, gemahlen"
 
 
 def test_parse_fhz_template(tmp_path):

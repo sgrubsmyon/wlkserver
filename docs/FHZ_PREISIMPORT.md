@@ -65,6 +65,10 @@ Weitere Regeln:
 - `menge` = Vorlagenmenge ÷ `setgroesse`; Einheiten werden auf `g`/`ml`
   normalisiert (kg/l in der Vorlage wird umgerechnet).
 - Artikelnamen werden **nie** überschrieben, nur als Hinweis gemeldet.
+- Bezeichnungen aus der Vorlage werden beim Einlesen bereinigt: Zeilenumbrüche
+  (eigene Absätze, `<text:line-break>`) werden zu `", "`, damit aus
+  „… entkoffeiniert“ + „Bohnen“ der Name „… entkoffeiniert, Bohnen“ wird. Text in
+  Text-Spans (Fettdruck o. ä.) zählt dabei mit.
 - Preise und Versionierung: Eine Preisänderung deaktiviert die alte
   Artikelzeile und legt eine neue an – die Historie bleibt erhalten.
 - Durchgestrichene Zeilen zählen nur über Bezeichnung/Artikel-Nr.;

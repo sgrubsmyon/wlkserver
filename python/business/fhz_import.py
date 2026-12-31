@@ -561,15 +561,34 @@ def _cells(row, limit: int) -> dict[int, object]:
     return cells
 
 
+def _absatz_text(node) -> str:
+    """Text of one paragraph in reading order, including text spans."""
+    teile = []
+    for child in node.childNodes:
+        if hasattr(child, "data"):
+            teile.append(child.data)
+        elif child.tagName == "text:line-break":
+            teile.append(", ")
+        elif child.tagName == "text:tab":
+            teile.append(" ")
+        elif child.tagName == "text:s":
+            teile.append(" " * int(child.getAttribute("c") or 1))
+        elif child.nodeType == child.ELEMENT_NODE:
+            teile.append(_absatz_text(child))  # e.g. a text:span
+    return "".join(teile)
+
+
 def _text(cell) -> str:
+    """Cell text; line breaks become ", " ("… entkoffeiniert, Bohnen").
+
+    The FHZ authors break names over several paragraphs or with `<text:line-break>`
+    and style parts of them as spans, so the text is collected per paragraph and
+    the paragraphs are joined instead of concatenated.
+    """
     if cell is None:
         return ""
-    return "".join(
-        node.data
-        for paragraph in cell.getElementsByType(P)
-        for node in paragraph.childNodes
-        if hasattr(node, "data")
-    ).strip()
+    absaetze = [_absatz_text(paragraph).strip() for paragraph in cell.getElementsByType(P)]
+    return ", ".join(teil for teil in absaetze if teil)
 
 
 def _zahl(cell) -> float | None:
