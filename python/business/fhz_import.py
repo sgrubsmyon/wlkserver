@@ -25,6 +25,7 @@ from sqlmodel import select
 from ..models import Artikel, FhzProduktgruppe, FhzVorlageZeile, Lieferant
 from ..utils import ods
 from ..utils.einheiten import normalisiere
+from ..utils.webshops import webshop_url
 
 CENT = Decimal("0.01")
 GRUPPEN_TRENNER = " › "
@@ -94,6 +95,7 @@ class FhzPlanZeile:
     artikel_id: int | None = None
     aenderungen: list[Aenderung] = field(default_factory=list)
     hinweise: list[str] = field(default_factory=list)
+    webshop_url: str | None = None
 
 
 @dataclass
@@ -220,6 +222,7 @@ def plan_import(session, zeilen: list[FhzZeile]) -> FhzPlan:
             lieferant_id=lieferanten[match_key(zeile.lieferant)].lieferant_id
             if match_key(zeile.lieferant) in lieferanten else None,
             gruppe=zeile.gruppe,
+            webshop_url=webshop_url(zeile.lieferant, None, zeile.artikel_nr),
         )
 
         gruppe = doppelt.get(nummer, [])
@@ -245,6 +248,12 @@ def plan_import(session, zeilen: list[FhzZeile]) -> FhzPlan:
             planzeile.artikel_id = artikel.artikel_id
             planzeile.produktgruppen_id = artikel.produktgruppen_id
             planzeile.artikel_name = artikel.artikel_name
+            if artikel.lieferant is not None:
+                planzeile.webshop_url = webshop_url(
+                    artikel.lieferant.lieferant_name,
+                    artikel.lieferant.lieferant_kurzname,
+                    artikel.artikel_nr,
+                ) or planzeile.webshop_url
             if zeile.gestrichen:
                 planzeile.hinweise.append(zeile.anmerkungen or "in der Vorlage durchgestrichen")
                 if artikel.beliebtheit == -1:

@@ -85,10 +85,13 @@ als `admin` angemeldet, die neue `Bestellvorlage_FHZ.ods` liegt vor.
 2. **Vorschau laden** – Wizard: `/artikel/preisimport` → Datei wählen →
    „Vorschau“; Skript: `./scripts/fhz_preisimport.py --fhz <datei> --user <admin>`.
 3. **Zusammenfassung lesen** – Anzahl Änderungen, Auslistungen, neue Artikel,
-   Konflikte. Bei `konflikt`-Zeilen: doppelte Artikel-Nr. in der Vorlage; Nummer
-   recherchieren und den Artikel im Client unter *Artikel → bearbeiten*
-   korrigieren (oder die Vorlage reklamieren). Die übrigen Zeilen laufen
-   trotzdem durch.
+   Konflikte. Bei `konflikt`-Zeilen: doppelte Artikel-Nr. in der Vorlage; die
+   Zeile verlinkt über „Link zum Webshop“ direkt in die Artikelsuche des
+   Lieferanten (bekannte Shops: El Puente, GEPA, Globo, WeltPartner, Frida
+   Feeling, Fairtrade Center Breisgau, legal&lecker/Libera Terra/CTM,
+   Bingenheimer Saatgut). Nummer dort recherchieren und den Artikel im Client
+   unter *Artikel → bearbeiten* korrigieren (oder die Vorlage reklamieren). Die
+   übrigen Zeilen laufen trotzdem durch.
 4. **Änderungen durchsehen** – Wizard: Tabelle zeigt nur Änderungen (Häkchen
    „nur Änderungen zeigen“); auffällige Preissprünge, geänderte Einheiten und
    `prüfen`-Hinweise (fehlende Menge/Einheit, abweichender Name) kontrollieren

@@ -165,6 +165,7 @@ def _planzeile(eintrag) -> dict:
         "lieferant_id": eintrag.lieferant_id,
         "produktgruppen_id": eintrag.produktgruppen_id,
         "gruppe": GRUPPEN_TRENNER.join(eintrag.gruppe),
+        "webshop_url": eintrag.webshop_url,
         "aenderungen": [
             {"feld": aenderung.feld, "alt": aenderung.alt, "neu": aenderung.neu}
             for aenderung in eintrag.aenderungen

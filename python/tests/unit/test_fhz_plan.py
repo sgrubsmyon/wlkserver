@@ -152,6 +152,7 @@ def test_plan_blocks_only_conflicting_duplicates(session, gelaende, tmp_path):
     plan = plan_import(session, zeilen).zeilen
 
     assert [eintrag.status for eintrag in plan] == [KONFLIKT, KONFLIKT]
+    assert all(eintrag.webshop_url.startswith("https://www.el-puente.de/") for eintrag in plan)
 
 
 def test_apply_writes_price_version_and_delisting(session, gelaende, tmp_path):

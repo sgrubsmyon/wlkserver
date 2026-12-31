@@ -51,6 +51,7 @@ role is `403`.
 | `GET` | `/anzahlung/{anzahlung_id}/details` | logged-in user | Detail rows booked for the installment receipt; 404 for unknown installments. |
 | `GET` | `/artikel/` | logged-in user | List articles with filters and pagination. |
 | `POST` | `/artikel/` | logged-in user | Create an article; 400 if supplier and artikel_nr already exist. |
+| `POST` | `/artikel/bild/online` | logged-in user | Return the supplier shop picture without storing it. |
 | `GET` | `/artikel/uebersicht` | logged-in user | One page of the article table plus the total count, for DataTables. |
 | `DELETE` | `/artikel/{artikel_id}` | logged-in user | Deactivate an article instead of deleting the row. |
 | `GET` | `/artikel/{artikel_id}` | logged-in user | Read one article incl. product group, supplier and Pfand details. |
@@ -776,6 +777,30 @@ Create an article; 400 if supplier and artikel_nr already exist.
 | Status | Body |
 |---|---|
 | 200 | ArtikelPublic |
+| 404 | Not found |
+| 422 | HTTPValidationError |
+
+### `POST /artikel/bild/online`
+
+Return the supplier shop picture without storing it.
+
+Used by the client's new-article form, which only knows the article id
+after saving and stores the picture itself via `PUT /artikel/{id}/bild`.
+
+**Access:** logged-in user
+
+**Parameters**
+
+| Name | In | Type | Required | Constraints |
+|---|---|---|---|---|
+| artikel_nr | query | string | yes |  |
+| lieferant_id | query | integer | yes |  |
+
+**Responses**
+
+| Status | Body |
+|---|---|
+| 200 | object |
 | 404 | Not found |
 | 422 | HTTPValidationError |
 

@@ -22,17 +22,10 @@ UA = "wlkserver-image-download/1.0"  # kein Browser-UA: bingenheimersaatgut.de (
 TIMEOUT = 30
 PAGE_SIZE = 100
 
-# Webshop-Namen in der DB, die zu --lieferant gehören (Name oder Kurzname)
-ALIASES = {
-    "ep": {"ep", "el puente"},
-    "gepa": {"gepa", "gepa/and."},
-    "globo": {"globo"},
-    "wp": {"wp", "dwp", "weltpartner"},
-    "frida": {"frida", "frida feeling"},
-    "ftc": {"ftc", "fairtrade center breisgau"},
-    "lul": {"l&l", "legal&lecker", "legal & lecker", "lt", "libera terra", "ctm"},
-    "bingenheim": {"bingenheim", "bingenheimer saatgut", "bingenheimer saatgut ag"},
-}
+# Shop-Zuordnung (Name/Kurzname des Lieferanten -> Shop) liegt im Paket, damit
+# auch der FHZ-Preisimport dieselbe Suche verlinken kann.
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from python.utils.webshops import ALIASES  # noqa: E402
 
 BILD_TYPES = ("jpg", "png", "webp")
 
