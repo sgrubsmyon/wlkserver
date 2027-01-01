@@ -176,8 +176,14 @@ forwards everything to it, so the browser only ever talks to one origin.
 
    Only `ca.key` is secret; `ca.pem` can be copied freely. Import it once per
    device - not per renewal, since the script keeps the CA and only re-issues
-   the server certificate. Verify the fingerprint on the device:
-   `openssl x509 -in ca.pem -noout -fingerprint -sha256`.
+   the server certificate. Download it on the device (plain HTTP, works before
+   the CA is trusted):
+
+   ```
+   curl -o ca.pem http://wlk.example.lan/cert
+   ```
+
+   Then verify the fingerprint: `openssl x509 -in ca.pem -noout -fingerprint -sha256`.
 
    Linux (Debian/Ubuntu):
 

@@ -50,4 +50,5 @@ chmod 644 ca.pem server.crt
 echo
 echo "certificate for $san written to $OUT"
 echo "trust this file on the POS devices and scripts: $OUT/ca.pem"
+echo "download it on a device: curl -o ca.pem http://$CN/cert"
 echo "reload nginx after a renewal: sudo systemctl reload nginx"
