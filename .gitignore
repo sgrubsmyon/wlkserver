@@ -14,12 +14,13 @@ python/tse_commissioning.jsonl
 # Migration DB backups
 migrations/*/backup_*.sql
 
-# DSFinV-K-Exporte
+# DSFinV-K-Exporte (DSFINVK_EXPORT_DIR)
 exporte/
 
 # Settlement export archive (ABRECHNUNGEN_EXPORT_DIR)
 abrechnungen/
 
+# Artikelbilder (IMAGES_DIR)
 bilder/
 
 kassenvergleich/
