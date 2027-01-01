@@ -359,6 +359,7 @@ cd ~/wlkserver
 git pull
 sudo systemctl stop wlkserver
 sudo rsync -a --delete --exclude python/venv --exclude python/.env --exclude .git \
+    --exclude bilder --exclude abrechnungen --exclude exporte \
     ./ /opt/wlkserver/
 sudo chown -R wlkserver:wlkserver /opt/wlkserver
 sudo -u wlkserver /opt/wlkserver/python/venv/bin/pip install -r /opt/wlkserver/python/requirements.txt
