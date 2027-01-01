@@ -32,6 +32,7 @@ def _public(row: Terminal) -> TerminalPublic:
         **{key: getattr(row, key) for key in _EDITABLE},
         sw_brand=config.env("DSFINVK_TERMINAL_SW_BRAND", "Weltladenkasse"),
         sw_version=config.env("DSFINVK_TERMINAL_SW_VERSION", ""),
+        restricted=not row.dsfinvk_terminal_id,
     )
 
 

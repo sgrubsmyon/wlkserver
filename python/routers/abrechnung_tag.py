@@ -21,7 +21,7 @@ from ..schemas import (
     AbrechnungTagMwstPublic,
 )
 from ..session import SessionDep
-from ..dependencies import require_user
+from ..dependencies import require_full_access, require_user
 from ..business.cash_register import end_of_day_procedure
 from ..business.settlement import (
     create_daily_settlement,
@@ -92,6 +92,7 @@ def create_abrechnung_tag(
     payload: Optional[AbrechnungTagCreate],
     session: SessionDep,
     _user=Depends(require_user),
+    _access=Depends(require_full_access),
 ):
     """Close the open period and return the new Tagesabschluss (logged-in only).
 

@@ -309,3 +309,32 @@ def test_tse_certificates(client):
     assert r.status_code == 200
     assert r.headers["content-type"] == "application/x-tar"
     assert len(r.content) > 0
+
+
+def _terminal_session(session, **values):
+    from python.models import Terminal
+    from python.utils.terminal import terminal_token_hash
+
+    token = "test-device"
+    session.add(Terminal(name="Tablet", token_hash=terminal_token_hash(token), **values))
+    session.commit()
+    return {"X-Terminal-Token": token}
+
+
+def test_terminal_without_data_is_restricted(client, session):
+    headers = _terminal_session(session)
+    current = client.get("/terminal/current", headers=headers)
+    assert current.status_code == 200
+    assert current.json()["restricted"] is True
+    assert client.get("/tse/status", headers=headers).status_code == 403
+    assert client.post("/verkauf/", json={}, headers=headers).status_code == 403
+    assert client.post("/abrechnung/tag/", json={}, headers=headers).status_code == 403
+
+
+def test_terminal_with_data_has_full_access(client, session):
+    headers = _terminal_session(session, dsfinvk_terminal_id="T1")
+    current = client.get("/terminal/current", headers=headers)
+    assert current.status_code == 200
+    assert current.json()["restricted"] is False
+    assert client.get("/tse/status", headers=headers).status_code == 200
+    assert client.post("/verkauf/", json={}, headers=headers).status_code == 200

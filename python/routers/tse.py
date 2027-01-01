@@ -31,13 +31,20 @@ from ..business.tse_signing import (
 )
 from ..utils.tse_client import PIN_LENGTH, PUK_LENGTH, tse_client
 from ..config import tse_time_admin_pin
-from ..dependencies import bearer_scheme, get_current_terminal, require_admin, require_user
+from ..dependencies import (
+    bearer_scheme,
+    get_current_terminal,
+    require_admin,
+    require_full_access,
+    require_user,
+)
 from ..utils.pagination import paginate
 
 router = APIRouter(
     prefix="/tse",
     tags=["tse"],
     responses={404: {"description": "Not found"}},
+    dependencies=[Depends(require_full_access)],
 )
 
 

@@ -573,6 +573,8 @@ class TerminalPublic(SQLModel):
     seriennr: str | None = None
     sw_brand: str
     sw_version: str
+    # Without a TERMINAL_ID the device has no TSE access (see `require_full_access`).
+    restricted: bool
 
 
 class TerminalCreate(SQLModel):

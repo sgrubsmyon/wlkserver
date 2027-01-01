@@ -25,7 +25,7 @@ from ..schemas import (
 )
 from ..schemas.serializers import verkauf_public
 from ..session import SessionDep
-from ..dependencies import require_user, get_current_terminal
+from ..dependencies import require_user, get_current_terminal, require_full_access
 from ..models import User
 from .. import config
 from ..business.receipt import build_receipt, ensure_receipt_token, render_escpos
@@ -188,6 +188,7 @@ def create_verkauf(
     session: SessionDep,
     _user: User = Depends(require_user),
     terminal: Terminal | None = Depends(get_current_terminal),
+    _access=Depends(require_full_access),
 ):
     """Book a sale and return the stored receipt (requires a logged-in user).
 
@@ -218,6 +219,7 @@ def storno_verkauf(
     cash_refund: bool = True,
     _user: User = Depends(require_user),
     terminal: Terminal | None = Depends(get_current_terminal),
+    _access=Depends(require_full_access),
 ):
     """Storno a receipt that is not yet part of a completed Tagesabschluss.
 

@@ -69,3 +69,17 @@ def get_current_terminal(session: SessionDep, request: Request) -> Terminal | No
     return session.exec(
         select(Terminal).where(Terminal.token_hash == terminal_token_hash(token))
     ).first()
+
+
+def require_full_access(terminal: Terminal | None = Depends(get_current_terminal)) -> None:
+    """Reject TSE work from a device approved without terminal data.
+
+    The restriction is derived from `dsfinvk_terminal_id`: a terminal created
+    without it may only use the TSE-free routes (stock, orders, master data).
+    Requests without a device token stay unrestricted, so scripts keep working.
+    """
+    if terminal is not None and not terminal.dsfinvk_terminal_id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Dieses Gerät ist auf eingeschränkten Zugriff beschränkt (keine Terminaldaten).",
+        )
