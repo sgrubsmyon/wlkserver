@@ -1,4 +1,0 @@
-Belegdatum;Belegnummernkreis;Belegnummer;Buchungstext;Sollkonto;Habenkonto;Steuerschlüssel;Kostenstelle 1;Kostenstelle 2;Buchungsbetrag;Zusatzangaben
-"25.03.2026";"K";"2959";"Erlöse ohne Steuer";1600;4200;;"";"";-10,00;
-"25.03.2026";"K";"2959";"Erlöse 19% USt.";1600;4400;3;"";"";28,89;
-"25.03.2026";"K";"2959";"Geldtransit Kasse Ausgang";1461;1600;;"";"";18,89;
