@@ -463,7 +463,9 @@ Coverage (optional): `pip install pytest-cov && pytest --cov=python --cov-report
 The docs live in `../docs/`: `API.md` (overview, auth, errors, conventions),
 `API_REFERENCE.md` (all endpoints, generated from the OpenAPI schema),
 `DATABASE.md` (schema and bookkeeping rules), `KASSENSTAND_UND_ABRECHNUNG.md`,
-`MIGRATION_JAVA_TO_API.md` and `VAT_ROUNDING.md`. Deployment is covered by
+`MIGRATION_JAVA_TO_API.md`, `VAT_ROUNDING.md` and `TSE_INIT_CHECKLISTE.md`
+(step-by-step TSE commissioning through the client GUI, including the move to
+production and the TSE exchange). Deployment is covered by
 `../deployment/README.md`.
 
 Regenerate the generated files after changing endpoints or the schema:
