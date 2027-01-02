@@ -180,7 +180,7 @@ forwards everything to it, so the browser only ever talks to one origin.
    the CA is trusted):
 
    ```
-   curl -o ca.pem http://wlk.example.lan/cert
+   curl -O http://wlk.example.lan/wlkserver-ca.crt
    ```
 
    Plain HTTP is only used for this path, and only for the LAN - open port 80
@@ -191,7 +191,7 @@ forwards everything to it, so the browser only ever talks to one origin.
    sudo ufw allow from 192.168.0.0/16 to any port 80 proto tcp
    ```
 
-   Then verify the fingerprint: `openssl x509 -in ca.pem -noout -fingerprint -sha256`.
+   Then verify the fingerprint: `openssl x509 -in wlkserver-ca.crt -noout -fingerprint -sha256`.
 
    A `403 Forbidden` here means nginx cannot read the file: workers run as
    `www-data`, and `/etc/ssl/wlkserver` created by an older version of the script
@@ -202,13 +202,13 @@ forwards everything to it, so the browser only ever talks to one origin.
    sudo chmod 755 /etc/ssl/wlkserver
    sudo chmod 644 /etc/ssl/wlkserver/ca.pem
    sudo systemctl reload nginx
-   curl -sI http://wlk.example.lan/cert | head -1    # 200
+   curl -sI http://wlk.example.lan/wlkserver-ca.crt | head -1    # 200
    ```
 
    Linux (Debian/Ubuntu):
 
    ```
-   sudo cp ca.pem /usr/local/share/ca-certificates/wlkserver-ca.crt
+   sudo cp wlkserver-ca.crt /usr/local/share/ca-certificates/
    sudo update-ca-certificates
    curl -sI https://wlk.example.lan/ | head -1   # no certificate warning
    ```
@@ -218,11 +218,11 @@ forwards everything to it, so the browser only ever talks to one origin.
    its own: Settings → Privacy & Security → Certificates → View Certificates →
    Authorities → Import, and tick "Trust this CA to identify websites". After
    the import scripts can use the system bundle, except for programs with their
-   own store (`curl --cacert ca.pem`, `NODE_EXTRA_CA_CERTS=…/ca.pem` for
-   Bun/Node).
+   own store (`curl --cacert wlkserver-ca.crt`,
+   `NODE_EXTRA_CA_CERTS=…/wlkserver-ca.crt` for Bun/Node).
 
-   Android: transfer the file (rename it to `.crt` if tapping does nothing),
-   then Settings → Security → Encryption & credentials → Install a
+   Android: transfer the file (the `.crt` suffix makes tapping open the
+   installer), then Settings → Security → Encryption & credentials → Install a
    certificate → CA certificate. Android 11+ hides that path; use the Settings
    search for "CA certificate". Chrome and Fully Kiosk/WebView accept
    user-installed CAs.

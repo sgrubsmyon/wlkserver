@@ -26,7 +26,7 @@ for value in "$@"; do
     fi
 done
 
-install -d -m 755 "$OUT"   # nginx worker needs to reach ca.pem for /cert; keys stay 600
+install -d -m 755 "$OUT"   # nginx worker must reach ca.pem for the download route; keys stay 600
 cd "$OUT"
 
 # The CA survives certificate renewals; never regenerate it silently.
@@ -50,5 +50,5 @@ chmod 644 ca.pem server.crt
 echo
 echo "certificate for $san written to $OUT"
 echo "trust this file on the POS devices and scripts: $OUT/ca.pem"
-echo "download it on a device: curl -o ca.pem http://$CN/cert"
+echo "download it on a device: curl -O http://$CN/wlkserver-ca.crt"
 echo "reload nginx after a renewal: sudo systemctl reload nginx"

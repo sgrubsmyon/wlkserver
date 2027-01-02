@@ -47,7 +47,8 @@ the token in a displayed receipt is a capability URL.
    for the browser; keep the charger connected.
 3. Start the browser automatically after boot where possible.
 4. For HTTPS with the internal CA, install
-   `/etc/ssl/wlkserver/ca.pem` on the phone. Alternatively use the page over
+   `wlkserver-ca.crt` (downloaded from `http://<server>/wlkserver-ca.crt`, see
+   `../deployment/README.md`) on the phone. Alternatively use the page over
    HTTP on an isolated LAN (the QR itself still points to the public HTTPS
    PDF).
 5. Use the **"Bildschirm wach halten"** button once. It uses the Screen Wake
