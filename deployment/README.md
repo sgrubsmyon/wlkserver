@@ -297,9 +297,11 @@ sudo ufw allow from 192.168.1.0/24 to any port 53
 
 Without DNS the deployment still works via IP, because `make_tls_cert.sh` puts
 the IP into the certificate's SAN - but `ORIGIN` in `wlkclient.service` and
-`server_name` in the nginx site then have to use that IP as well. Note that
-`.lan` is not a reserved TLD; `.home.arpa` (RFC 8375) is the cleaner choice for
-a private network if you do not mind re-issuing the certificate.
+`server_name` in the nginx site then have to use that IP as well. A `.lan` name
+(customer installs use `wlk.wlbonn.lan`) is fine: the TLD is not delegated, so
+it cannot fall to a real registry, and while dnsmasq answers it no query leaves
+the LAN. `.home.arpa` (RFC 8375) or `.internal` are only naming conventions -
+there is no reason to re-issue certificates and services just to switch.
 
 ## 7. Backups
 
