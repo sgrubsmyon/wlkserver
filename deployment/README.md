@@ -267,6 +267,40 @@ shows the latest receipt only after its PDF upload succeeded; it polls the
 status every 3 seconds. Phone/kiosk setup, wake lock, print fallback and
 retention are described in `../docs/AKTUELLE_QUITTUNG.md`.
 
+## Client name resolution (`wlk.example.lan`)
+
+Everything above assumes the POS devices can resolve the server's LAN name. A
+single hostname does not justify Pi-hole; `dnsmasq` is one package and one
+config line:
+
+```
+sudo apt install dnsmasq
+sudo tee /etc/dnsmasq.d/wlk.conf <<'EOF'
+address=/wlk.example.lan/192.168.1.50
+EOF
+sudo systemctl restart dnsmasq
+```
+
+Replace name and IP with the values used for the certificate in step 6. If
+`systemd-resolved` runs, it already holds port 53: set `DNSStubListener=no` in
+`/etc/systemd/resolved.conf` and restart it first, otherwise dnsmasq does not
+start.
+
+Devices only use it if the router hands it out, so set the server as DNS server
+in the router's DHCP settings - both IPv4 and IPv6 (DNSv6/RDNSS). Keep the
+router as the secondary DNS server so internet access survives a server
+outage; only the local name is unavailable then. Allow DNS in the firewall:
+
+```
+sudo ufw allow from 192.168.1.0/24 to any port 53
+```
+
+Without DNS the deployment still works via IP, because `make_tls_cert.sh` puts
+the IP into the certificate's SAN - but `ORIGIN` in `wlkclient.service` and
+`server_name` in the nginx site then have to use that IP as well. Note that
+`.lan` is not a reserved TLD; `.home.arpa` (RFC 8375) is the cleaner choice for
+a private network if you do not mind re-issuing the certificate.
+
 ## 7. Backups
 
 `deployment/backup_db.sh` dumps the database from the credentials in
