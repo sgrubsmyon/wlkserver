@@ -55,16 +55,16 @@ echo "***"
 $SCRIPT_DIR/10_terminal/migrate.sh
 echo ""
 echo "***"
-echo "*** MIGRATION 11: TERMINAL VARIABLEN ***"
+echo "*** MIGRATION 11: EINHEITEN g AND ml ***"
 echo "***"
 $SCRIPT_DIR/11_einheiten_g_ml/migrate.sh
 echo ""
 echo "***"
-echo "*** MIGRATION 12: TERMINAL VARIABLEN ***"
+echo "*** MIGRATION 12: FHZ PREISIMPORT ***"
 echo "***"
 $SCRIPT_DIR/12_fhz_import/migrate.sh
 echo ""
 echo "***"
-echo "*** MIGRATION 13: TERMINAL VARIABLEN ***"
+echo "*** MIGRATION 13: USER PREFERENCES ***"
 echo "***"
 $SCRIPT_DIR/13_user_prefs/migrate.sh
