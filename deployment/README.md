@@ -282,9 +282,28 @@ sudo systemctl restart dnsmasq
 ```
 
 Replace name and IP with the values used for the certificate in step 6. If
-`systemd-resolved` runs, it already holds port 53: set `DNSStubListener=no` in
-`/etc/systemd/resolved.conf` and restart it first, otherwise dnsmasq does not
-start.
+`systemd-resolved` runs (Debian/Ubuntu: it listens on `127.0.0.53:53`), it already
+holds port 53 and dnsmasq fails with `failed to create listening socket for port
+53: Address already in use`. Disable only its stub listener - resolved keeps
+working as a client - and stop `/etc/resolv.conf` from pointing at the dead stub:
+
+```
+sudo sed -i 's/^#\?DNSStubListener=.*/DNSStubListener=no/' /etc/systemd/resolved.conf
+sudo systemctl restart systemd-resolved
+sudo ln -sf /run/systemd/resolve/resolv.conf /etc/resolv.conf
+```
+
+That file holds the real upstream servers. Give dnsmasq the same upstream
+explicitly (router IP); otherwise it reads `/etc/resolv.conf` and can end up
+asking itself:
+
+```
+echo 'server=192.168.1.1' | sudo tee -a /etc/dnsmasq.d/wlk.conf
+sudo systemctl restart dnsmasq
+dig +short wlk.example.lan @127.0.0.1    # must print the IP
+```
+
+`sudo ss -lptn 'sport = :53'` now shows dnsmasq instead of `systemd-resolve`.
 
 Devices only use it if the router hands it out, so set the server as DNS server
 in the router's DHCP settings - both IPv4 and IPv6 (DNSv6/RDNSS). Keep the
