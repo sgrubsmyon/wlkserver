@@ -183,6 +183,14 @@ forwards everything to it, so the browser only ever talks to one origin.
    curl -o ca.pem http://wlk.example.lan/cert
    ```
 
+   Plain HTTP is only used for this path, and only for the LAN - open port 80
+   from the shop network, otherwise step 5 and 6.5 leave it closed and the
+   download fails while HTTPS already works:
+
+   ```
+   sudo ufw allow from 192.168.0.0/16 to any port 80 proto tcp
+   ```
+
    Then verify the fingerprint: `openssl x509 -in ca.pem -noout -fingerprint -sha256`.
 
    Linux (Debian/Ubuntu):
