@@ -26,7 +26,7 @@ for value in "$@"; do
     fi
 done
 
-install -d -m 700 "$OUT"
+install -d -m 755 "$OUT"   # nginx worker needs to reach ca.pem for /cert; keys stay 600
 cd "$OUT"
 
 # The CA survives certificate renewals; never regenerate it silently.

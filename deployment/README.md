@@ -193,6 +193,18 @@ forwards everything to it, so the browser only ever talks to one origin.
 
    Then verify the fingerprint: `openssl x509 -in ca.pem -noout -fingerprint -sha256`.
 
+   A `403 Forbidden` here means nginx cannot read the file: workers run as
+   `www-data`, and `/etc/ssl/wlkserver` created by an older version of the script
+   was `700 root`. Earlier script versions caused this; the current one writes
+   `755`. Fix an existing install without touching the keys:
+
+   ```
+   sudo chmod 755 /etc/ssl/wlkserver
+   sudo chmod 644 /etc/ssl/wlkserver/ca.pem
+   sudo systemctl reload nginx
+   curl -sI http://wlk.example.lan/cert | head -1    # 200
+   ```
+
    Linux (Debian/Ubuntu):
 
    ```
