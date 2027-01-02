@@ -22,10 +22,10 @@ CREATE TABLE IF NOT EXISTS `terminal` (
     UNIQUE KEY `uq_terminal_token` (`token_hash`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
-ALTER TABLE `verkauf` ADD COLUMN `terminal_id` INT NULL;
+ALTER TABLE `verkauf` ADD COLUMN IF NOT EXISTS `terminal_id` INT NULL;
 ALTER TABLE `verkauf` ADD CONSTRAINT `fk_verkauf_terminal`
-    FOREIGN KEY (`terminal_id`) REFERENCES `terminal`(`terminal_id`);
+    FOREIGN KEY IF NOT EXISTS (`terminal_id`) REFERENCES `terminal`(`terminal_id`);
 
-ALTER TABLE `tse_transaction` ADD COLUMN `terminal_id` INT NULL;
+ALTER TABLE `tse_transaction` ADD COLUMN IF NOT EXISTS `terminal_id` INT NULL;
 ALTER TABLE `tse_transaction` ADD CONSTRAINT `fk_tse_transaction_terminal`
-    FOREIGN KEY (`terminal_id`) REFERENCES `terminal`(`terminal_id`);
+    FOREIGN KEY IF NOT EXISTS (`terminal_id`) REFERENCES `terminal`(`terminal_id`);

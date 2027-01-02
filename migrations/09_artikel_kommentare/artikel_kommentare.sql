@@ -5,4 +5,4 @@
 --
 -- Run as kassenadmin (full privileges). Back up first.
 
-ALTER TABLE `artikel` ADD COLUMN `kommentare` TEXT DEFAULT NULL;
+ALTER TABLE `artikel` ADD COLUMN IF NOT EXISTS `kommentare` TEXT DEFAULT NULL;

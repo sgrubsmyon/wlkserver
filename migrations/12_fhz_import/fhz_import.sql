@@ -9,7 +9,7 @@
 --
 -- Run as kassenadmin (full privileges). Back up first.
 
-CREATE TABLE `fhz_vorlage_zeile` (
+CREATE TABLE IF NOT EXISTS `fhz_vorlage_zeile` (
     id INTEGER(10) UNSIGNED NOT NULL AUTO_INCREMENT,
     artikel_id INTEGER(10) UNSIGNED DEFAULT NULL,
     lieferant VARCHAR(100) DEFAULT NULL,
@@ -19,7 +19,7 @@ CREATE TABLE `fhz_vorlage_zeile` (
     PRIMARY KEY (id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8;
 
-CREATE TABLE `fhz_produktgruppe` (
+CREATE TABLE IF NOT EXISTS `fhz_produktgruppe` (
     fhz_gruppe VARCHAR(255) NOT NULL,
     produktgruppen_id INTEGER(10) UNSIGNED NOT NULL,
     PRIMARY KEY (fhz_gruppe)

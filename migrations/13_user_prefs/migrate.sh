@@ -17,3 +17,6 @@ if mysql --defaults-extra-file=~/.my.kassenadmin.cnf -u kassenadmin -N -e \
     echo "Applying the same columns to kasse_training..."
     mysql --defaults-extra-file=~/.my.kassenadmin.cnf -u kassenadmin kasse_training < "$SCRIPT_DIR/user_prefs.sql"
 fi
+
+echo ""
+echo "Migration complete."
